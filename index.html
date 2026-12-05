@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="טיונר">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>טיונר לגיטרה</title>
+<style>
+  :root {
+    --bg: #111418;
+    --panel: #1b2027;
+    --line: #2c333d;
+    --text: #e9edf2;
+    --muted: #8a94a3;
+    --ok: #34d399;
+    --low: #f59e0b;
+    --high: #60a5fa;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center;
+    padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+    user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+  header { width: 100%; max-width: 480px; display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .mode { font-size: 14px; color: var(--muted); }
+  .mode button { background: none; border: 1px solid var(--line); color: var(--text);
+    border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+
+  main { width: 100%; max-width: 480px; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+
+  .note { text-align: center; }
+  .note .name { font-size: 96px; font-weight: 700; line-height: 1; letter-spacing: -2px; direction: ltr; }
+  .note .name sub { font-size: 32px; color: var(--muted); font-weight: 500; }
+  .note .freq { color: var(--muted); font-size: 15px; margin-top: 6px; direction: ltr; }
+
+  .meter { position: relative; height: 72px; margin: 0 8px; direction: ltr; }
+  .scale { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; }
+  .tick { width: 2px; height: 18px; background: var(--line); border-radius: 1px; }
+  .tick.mid { height: 36px; background: var(--muted); }
+  .zone { position: absolute; top: 8px; bottom: 8px; left: 45%; width: 10%; border-radius: 8px;
+    background: rgba(52, 211, 153, .12); }
+  .needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px;
+    border-radius: 3px; background: var(--muted); transition: left .12s linear, background .2s; }
+  .labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin: 4px 8px 0; direction: ltr; }
+
+  .advice { text-align: center; min-height: 92px; }
+  .advice .big { font-size: 34px; font-weight: 700; }
+  .advice .small { font-size: 15px; color: var(--muted); margin-top: 6px; }
+  .advice.low .big { color: var(--low); }
+  .advice.high .big { color: var(--high); }
+  .advice.ok .big { color: var(--ok); }
+
+  .strings { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; direction: ltr; }
+  .str { background: var(--panel); border: 2px solid var(--line); border-radius: 14px;
+    padding: 10px 0 8px; text-align: center; color: var(--text); font: inherit; position: relative; }
+  .str .n { font-size: 22px; font-weight: 700; }
+  .str .i { font-size: 11px; color: var(--muted); }
+  .str.active { border-color: var(--text); }
+  .str.locked { border-color: var(--high); }
+  .str.done::after { content: "✓"; position: absolute; top: 2px; right: 6px; font-size: 12px; color: var(--ok); }
+
+  .start { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; z-index: 10; }
+  .start button { font: inherit; font-size: 20px; font-weight: 600; padding: 16px 36px; border-radius: 999px;
+    border: none; background: var(--ok); color: #06281c; }
+  .start p { color: var(--muted); max-width: 320px; line-height: 1.5; margin: 0; }
+  .start .err { color: #f87171; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="start" id="start">
+  <h1 style="font-size:28px">🎸 טיונר לגיטרה</h1>
+  <p>כיוון סטנדרטי: E A D G B E.<br>פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.</p>
+  <button id="startBtn">התחל</button>
+  <p class="err hidden" id="err"></p>
+</div>
+
+<header>
+  <h1>טיונר</h1>
+  <div class="mode"><button id="modeBtn">זיהוי אוטומטי</button></div>
+</header>
+
+<main>
+  <div class="note">
+    <div class="name" id="noteName">–</div>
+    <div class="freq" id="freq">&nbsp;</div>
+  </div>
+
+  <div>
+    <div class="meter">
+      <div class="zone"></div>
+      <div class="scale" id="scale"></div>
+      <div class="needle" id="needle"></div>
+    </div>
+    <div class="labels"><span>−50</span><span>0</span><span>+50</span></div>
+  </div>
+
+  <div class="advice" id="advice">
+    <div class="big" id="adviceBig">פרטו על מיתר</div>
+    <div class="small" id="adviceSmall">&nbsp;</div>
+  </div>
+
+  <div class="strings" id="strings"></div>
+</main>
+
+<script>
+(() => {
+  // Standard tuning, low to high. Number = string number on the guitar.
+  const STRINGS = [
+    { name: 'E', oct: 2, num: 6, freq: 82.41 },
+    { name: 'A', oct: 2, num: 5, freq: 110.00 },
+    { name: 'D', oct: 3, num: 4, freq: 146.83 },
+    { name: 'G', oct: 3, num: 3, freq: 196.00 },
+    { name: 'B', oct: 3, num: 2, freq: 246.94 },
+    { name: 'E', oct: 4, num: 1, freq: 329.63 },
+  ];
+  const IN_TUNE_CENTS = 5;
+
+  const $ = id => document.getElementById(id);
+  const els = {
+    start: $('start'), startBtn: $('startBtn'), err: $('err'),
+    noteName: $('noteName'), freq: $('freq'), needle: $('needle'),
+    advice: $('advice'), adviceBig: $('adviceBig'), adviceSmall: $('adviceSmall'),
+    strings: $('strings'), scale: $('scale'), modeBtn: $('modeBtn'),
+  };
+
+  // Build meter ticks
+  for (let i = -50; i <= 50; i += 10) {
+    const t = document.createElement('div');
+    t.className = 'tick' + (i === 0 ? ' mid' : '');
+    els.scale.appendChild(t);
+  }
+
+  // Build string buttons
+  let locked = null; // index of manually selected string, or null for auto
+  const done = new Set();
+  const btns = STRINGS.map((s, idx) => {
+    const b = document.createElement('button');
+    b.className = 'str';
+    b.innerHTML = `<div class="n">${s.name}</div><div class="i">מיתר ${s.num}</div>`;
+    b.addEventListener('click', () => {
+      locked = (locked === idx) ? null : idx;
+      updateMode();
+    });
+    els.strings.appendChild(b);
+    return b;
+  });
+  els.modeBtn.addEventListener('click', () => { locked = null; updateMode(); });
+  function updateMode() {
+    btns.forEach((b, i) => b.classList.toggle('locked', i === locked));
+    els.modeBtn.textContent = locked === null ? 'זיהוי אוטומטי' : `נעול: מיתר ${STRINGS[locked].num}`;
+  }
+
+  // ---------- Pitch detection (YIN) ----------
+  function yin(buf, sampleRate, minF = 60, maxF = 500, threshold = 0.12) {
+    const n = buf.length;
+    const tauMin = Math.floor(sampleRate / maxF);
+    const tauMax = Math.min(Math.floor(sampleRate / minF), Math.floor(n / 2));
+    const W = n - tauMax;
+    const d = new Float32Array(tauMax + 1);
+    for (let tau = 1; tau <= tauMax; tau++) {
+      let sum = 0;
+      for (let i = 0; i < W; i++) {
+        const diff = buf[i] - buf[i + tau];
+        sum += diff * diff;
+      }
+      d[tau] = sum;
+    }
+    // Cumulative mean normalized difference
+    const cmnd = new Float32Array(tauMax + 1);
+    cmnd[0] = 1;
+    let running = 0;
+    for (let tau = 1; tau <= tauMax; tau++) {
+      running += d[tau];
+      cmnd[tau] = running ? d[tau] * tau / running : 1;
+    }
+    let tau = -1;
+    for (let t = tauMin; t <= tauMax; t++) {
+      if (cmnd[t] < threshold) {
+        while (t + 1 <= tauMax && cmnd[t + 1] < cmnd[t]) t++;
+        tau = t;
+        break;
+      }
+    }
+    if (tau === -1) return null;
+    // Parabolic interpolation
+    let better = tau;
+    if (tau > 1 && tau < tauMax) {
+      const a = cmnd[tau - 1], b = cmnd[tau], c = cmnd[tau + 1];
+      const denom = a - 2 * b + c;
+      if (denom !== 0) better = tau + (a - c) / (2 * denom);
+    }
+    return { freq: sampleRate / better, clarity: 1 - cmnd[tau] };
+  }
+
+  const cents = (f, ref) => 1200 * Math.log2(f / ref);
+  function nearestString(f) {
+    let best = 0, bestAbs = Infinity;
+    STRINGS.forEach((s, i) => {
+      const c = Math.abs(cents(f, s.freq));
+      if (c < bestAbs) { bestAbs = c; best = i; }
+    });
+    return best;
+  }
+
+  // ---------- Audio ----------
+  let ctx, analyser, buf, lastSeen = 0;
+  const history = [];
+  let inTuneSince = 0;
+
+  async function start() {
+    els.err.classList.add('hidden');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const src = ctx.createMediaStreamSource(stream);
+      // Gentle low-pass to reduce high harmonics that confuse detection
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 1200;
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 4096;
+      src.connect(lp); lp.connect(analyser);
+      buf = new Float32Array(analyser.fftSize);
+      els.start.classList.add('hidden');
+      try { await navigator.wakeLock?.request('screen'); } catch (_) {}
+      loop();
+    } catch (e) {
+      let msg = 'לא ניתן לגשת למיקרופון.';
+      if (!window.isSecureContext) msg += ' האפליקציה חייבת לרוץ מכתובת https.';
+      else if (e && e.name === 'NotAllowedError') msg += ' יש לאשר גישה למיקרופון בהגדרות Safari.';
+      els.err.textContent = msg;
+      els.err.classList.remove('hidden');
+    }
+  }
+  els.startBtn.addEventListener('click', start);
+
+  // Resume audio when returning to the app (iOS suspends it)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume();
+  });
+
+  function loop() {
+    analyser.getFloatTimeDomainData(buf);
+    let rms = 0;
+    for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / buf.length);
+
+    const now = performance.now();
+    let result = null;
+    if (rms > 0.006) {
+      const r = yin(buf, ctx.sampleRate);
+      if (r && r.clarity > 0.85) result = r;
+    }
+
+    if (result) {
+      history.push(result.freq);
+      if (history.length > 5) history.shift();
+      const sorted = [...history].sort((a, b) => a - b);
+      const f = sorted[Math.floor(sorted.length / 2)];
+      lastSeen = now;
+      render(f, now);
+    } else if (now - lastSeen > 1200) {
+      history.length = 0;
+      idle();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function idle() {
+    els.noteName.textContent = '–';
+    els.freq.innerHTML = '&nbsp;';
+    els.needle.style.left = '50%';
+    els.needle.style.background = 'var(--muted)';
+    els.advice.className = 'advice';
+    els.adviceBig.textContent = locked === null ? 'פרטו על מיתר' : `פרטו על מיתר ${STRINGS[locked].num} (${STRINGS[locked].name})`;
+    els.adviceSmall.innerHTML = '&nbsp;';
+    btns.forEach(b => b.classList.remove('active'));
+    inTuneSince = 0;
+  }
+
+  function render(f, now) {
+    const idx = locked !== null ? locked : nearestString(f);
+    const s = STRINGS[idx];
+    let c = cents(f, s.freq);
+
+    btns.forEach((b, i) => b.classList.toggle('active', i === idx));
+    els.noteName.innerHTML = `${s.name}<sub>${s.oct}</sub>`;
+    els.freq.textContent = `${f.toFixed(1)} Hz  ·  יעד ${s.freq.toFixed(1)} Hz  ·  ${c > 0 ? '+' : ''}${c.toFixed(0)}¢`;
+
+    const clamped = Math.max(-50, Math.min(50, c));
+    els.needle.style.left = (50 + clamped) + '%';
+
+    const abs = Math.abs(c);
+    if (abs <= IN_TUNE_CENTS) {
+      els.advice.className = 'advice ok';
+      els.adviceBig.textContent = 'מכוון ✓';
+      els.adviceSmall.textContent = `מיתר ${s.num} מוכן`;
+      els.needle.style.background = 'var(--ok)';
+      if (!inTuneSince) inTuneSince = now;
+      if (now - inTuneSince > 600) { done.add(idx); btns[idx].classList.add('done'); }
+    } else {
+      inTuneSince = 0;
+      const tight = c < 0; // pitch too low -> tighten
+      els.advice.className = 'advice ' + (tight ? 'low' : 'high');
+      const strength = abs > 30 ? 'הרבה' : abs > 12 ? 'קצת' : 'טיפה';
+      els.adviceBig.textContent = tight ? `למתוח ${strength} ↑` : `לשחרר ${strength} ↓`;
+      els.adviceSmall.textContent = tight
+        ? `הצליל נמוך מדי – סובבו את הפין כדי להדק את מיתר ${s.num}`
+        : `הצליל גבוה מדי – סובבו את הפין כדי לרפות את מיתר ${s.num}`;
+      els.needle.style.background = tight ? 'var(--low)' : 'var(--high)';
+    }
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>

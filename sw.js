@@ -1,4 +1,4 @@
-const CACHE = 'tuner-v9';
+const CACHE = 'tuner-v10';
 const FILES = ['./', 'index.html', 'manifest.json', 'apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'img/neutral.jpg', 'img/low.jpg', 'img/high.jpg', 'img/ok.jpg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -8,8 +8,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   // Let the browser fetch icons directly (Add to Home Screen reads them)
-  if (e.request.method !== 'GET' || /\.png(\?|$)/.test(e.request.url)) return;
-  e.respondWith(fetch(e.request).then(r => {
+  if (e.request.method !== 'GET' || /\.png(\?|$)|version\.json/.test(e.request.url)) return;
+  // 'no-cache' makes the browser re-check with the server instead of using its HTTP cache
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     const copy = r.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return r;

@@ -142,6 +142,11 @@
   .trail span { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px;
     font-size: 18px; font-weight: 700; }
   .trail span:last-child { border-color: var(--ok); color: var(--ok); }
+  .update { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 16px);
+    z-index: 20; display: flex; align-items: center; gap: 12px; background: var(--text); color: var(--bg);
+    border-radius: 999px; padding: 8px 8px 8px 18px; font-weight: 700; box-shadow: 0 6px 24px rgba(0,0,0,.5); white-space: nowrap; }
+  .update button { font: inherit; font-weight: 700; border: none; background: var(--ok); color: #06281c;
+    border-radius: 999px; padding: 8px 16px; }
   @media (prefers-reduced-motion: reduce) { .pic, .pic img { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -150,10 +155,12 @@
 <div class="start" id="start">
   <div class="pic-wrap"><div class="pic"><img src="img/neutral.jpg" alt=""></div></div>
   <h1 style="font-size:28px">🎸 טיונר לגיטרה</h1>
-  <p><b>כיוון:</b> פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.<br><b>ניגון:</b> נגנו צליל והאפליקציה תגיד איזה תו זה (דו, רה, מי…).</p>
+  <p><b>כיוון:</b> פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.<br><b>ניגון:</b> נגנו צליל והאפליקציה תגיד איזה תו זה (דו, רה, מי…).<br><b>שיר:</b> מנגנים שיר מהמורה, תו אחרי תו.</p>
   <button id="startBtn">התחל</button>
   <p class="err hidden" id="err"></p>
 </div>
+
+<div class="update hidden" id="update">יש גרסה חדשה 🎉 <button id="updateBtn">עדכן</button></div>
 
 <header>
   <div class="tabs" id="tabs">
@@ -600,6 +607,30 @@
       setFace(tight ? 'low' : 'high', abs > 30, tight ? 'למתוח! 💪' : 'לשחרר! 😮‍💨');
     }
   }
+
+  // ---------- New version check ----------
+  // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
+  const APP_VERSION = '10';
+  async function checkUpdate() {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      const { v } = await r.json();
+      if (v && v !== APP_VERSION) $('update').classList.remove('hidden');
+    } catch (_) {}
+  }
+  $('updateBtn').addEventListener('click', async () => {
+    $('updateBtn').textContent = 'מעדכן…';
+    try {
+      const regs = await navigator.serviceWorker?.getRegistrations() || [];
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+      const keys = await caches?.keys() || [];
+      await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (_) {}
+    location.replace(location.pathname + '?v=' + Date.now());
+  });
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  setInterval(checkUpdate, 5 * 60 * 1000);
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -99,6 +99,28 @@
   .freq { text-align: center; color: var(--muted); font-size: 14px; margin-top: 16px; direction: ltr; }
   .start .pic-wrap { --ph: clamp(180px, 40vh, 360px); }
   .start .pic img { opacity: 1; }
+  /* ---------- Mode tabs + play mode ---------- */
+  .tabs { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .tabs button { font: inherit; font-size: 15px; font-weight: 600; background: none; border: none; color: var(--muted);
+    padding: 6px 16px; border-radius: 999px; }
+  .tabs button.on { background: var(--text); color: var(--bg); }
+  .bar { width: 100%; max-width: 480px; display: flex; justify-content: center; margin-top: 12px; }
+  body.play .tune-only { display: none !important; }
+  body:not(.play) .play-only { display: none !important; }
+  .play-view { text-align: center; }
+  .pnote { font-size: 96px; font-weight: 800; line-height: 1; min-height: 96px; color: var(--ok); }
+  .pnote.idle { color: var(--muted); font-size: 34px; font-weight: 700; min-height: 96px; display: flex;
+    align-items: center; justify-content: center; }
+  .psub { color: var(--muted); font-size: 15px; margin-top: 8px; direction: ltr; min-height: 20px; }
+  .trail-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px;
+    margin-bottom: 8px; }
+  .trail-head button { font: inherit; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--text);
+    border-radius: 999px; padding: 4px 12px; }
+  .trail { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 8px; }
+  .trail span { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px;
+    font-size: 18px; font-weight: 700; }
+  .trail span:last-child { border-color: var(--ok); color: var(--ok); }
   @media (prefers-reduced-motion: reduce) { .pic, .pic img { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -107,14 +129,17 @@
 <div class="start" id="start">
   <div class="pic-wrap"><div class="pic"><img src="img/neutral.jpg" alt=""></div></div>
   <h1 style="font-size:28px">🎸 טיונר לגיטרה</h1>
-  <p>כיוון סטנדרטי: E A D G B E.<br>פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.</p>
+  <p><b>כיוון:</b> פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.<br><b>ניגון:</b> נגנו צליל והאפליקציה תגיד איזה תו זה (דו, רה, מי…).</p>
   <button id="startBtn">התחל</button>
   <p class="err hidden" id="err"></p>
 </div>
 
 <header>
-  <h1>טיונר</h1>
-  <div class="mode"><button id="modeBtn">זיהוי אוטומטי</button></div>
+  <div class="tabs" id="tabs">
+    <button data-mode="tune" class="on">כיוון</button>
+    <button data-mode="play">ניגון</button>
+  </div>
+  <div class="mode tune-only"><button id="modeBtn">זיהוי אוטומטי</button></div>
 </header>
 
 <main>
@@ -124,10 +149,10 @@
       <div class="bubble off" id="bubble"></div>
       <div class="badge" id="noteName">–</div>
     </div>
-    <div class="freq" id="freq">&nbsp;</div>
+    <div class="freq tune-only" id="freq">&nbsp;</div>
   </div>
 
-  <div>
+  <div class="tune-only">
     <div class="meter">
       <div class="zone"></div>
       <div class="scale" id="scale"></div>
@@ -136,12 +161,24 @@
     <div class="labels"><span>−50</span><span>0</span><span>+50</span></div>
   </div>
 
-  <div class="advice" id="advice">
+  <div class="play-view play-only">
+    <div class="pnote idle" id="pNote">נגנו צליל</div>
+    <div class="psub" id="pSub">&nbsp;</div>
+  </div>
+
+  <div class="play-only">
+    <div class="trail-head"><span>מה ניגנתי</span><button id="clearBtn">נקה</button></div>
+    <div class="trail" id="trail"></div>
+  </div>
+
+  <div class="tune-only"><div class="advice" id="advice">
     <div class="big" id="adviceBig">פרטו על מיתר</div>
     <div class="small" id="adviceSmall">&nbsp;</div>
   </div>
 
-  <div class="strings" id="strings"></div>
+  </div>
+
+  <div class="strings tune-only" id="strings"></div>
 </main>
 <script>
 (() => {
@@ -185,6 +222,7 @@
     bubble.classList.toggle('off', !say);
   }
   setFace('idle');
+  document.body.classList.toggle('play', localStorage.getItem('mode') === 'play');
 
   // Build meter ticks
   for (let i = -50; i <= 50; i += 10) {
@@ -211,6 +249,72 @@
   function updateMode() {
     btns.forEach((b, i) => b.classList.toggle('locked', i === locked));
     els.modeBtn.textContent = locked === null ? 'זיהוי אוטומטי' : `נעול: מיתר ${STRINGS[locked].num}`;
+  }
+
+  // ---------- Mode: tune / play ----------
+  const history = [];
+  let mode = localStorage.getItem('mode') === 'play' ? 'play' : 'tune';
+  const tabBtns = [...document.querySelectorAll('#tabs button')];
+  function setMode(m) {
+    mode = m;
+    localStorage.setItem('mode', m);
+    document.body.classList.toggle('play', m === 'play');
+    tabBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    if (lp) lp.frequency.value = m === 'play' ? 1600 : 1200;
+    history.length = 0; lastSeen = 0;
+    if (analyser) (m === 'play' ? idlePlay : idle)();
+  }
+  tabBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  // ---------- Play mode: name the note being played ----------
+  const SOLFEGE = ['דו', 'דו#', 'רה', 'רה#', 'מי', 'פה', 'פה#', 'סול', 'סול#', 'לה', 'לה#', 'סי'];
+  const LETTERS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const pNote = $('pNote'), pSub = $('pSub'), trail = $('trail');
+  const TRAIL_MAX = 16;
+  let curMidi = null, candMidi = null, candCount = 0, lastOnset = 0;
+  const rmsHist = [];
+  $('clearBtn').addEventListener('click', () => { trail.innerHTML = ''; });
+
+  function onsetCheck(rms, now) {
+    // A new pluck makes the volume jump well above the recent minimum.
+    rmsHist.push(rms);
+    if (rmsHist.length > 12) rmsHist.shift();
+    const minRecent = Math.min(...rmsHist);
+    if (rms > 0.015 && rms > minRecent * 2 && now - lastOnset > 180) {
+      lastOnset = now;
+      rmsHist.length = 0; rmsHist.push(rms);
+      return true;
+    }
+    return false;
+  }
+
+  function renderPlay(f) {
+    const midi = Math.round(69 + 12 * Math.log2(f / 440));
+    const pc = ((midi % 12) + 12) % 12, oct = Math.floor(midi / 12) - 1;
+    if (midi === candMidi) candCount++; else { candMidi = midi; candCount = 1; }
+    if (candCount < 3) return; // wait until the reading is stable
+    const name = SOLFEGE[pc];
+    pNote.classList.remove('idle');
+    if (pNote.textContent !== name) pNote.textContent = name;
+    pSub.textContent = `${LETTERS[pc]}${oct}  ·  ${f.toFixed(1)} Hz`;
+    els.noteName.innerHTML = `${LETTERS[pc]}<sub>${oct}</sub>`;
+    setFace('ok', false, `${name} 🎵`);
+    if (midi !== curMidi) {
+      curMidi = midi;
+      const chip = document.createElement('span');
+      chip.textContent = name;
+      trail.appendChild(chip);
+      while (trail.children.length > TRAIL_MAX) trail.firstChild.remove();
+    }
+  }
+
+  function idlePlay() {
+    pNote.classList.add('idle');
+    pNote.textContent = 'נגנו צליל';
+    pSub.innerHTML = '&nbsp;';
+    els.noteName.textContent = '–';
+    curMidi = null; candMidi = null; candCount = 0;
+    setFace('idle');
   }
 
   // ---------- Pitch detection (YIN) ----------
@@ -266,8 +370,7 @@
   }
 
   // ---------- Audio ----------
-  let ctx, analyser, buf, lastSeen = 0;
-  const history = [];
+  let ctx, analyser, buf, lp, lastSeen = 0;
   let inTuneSince = 0;
 
   async function start() {
@@ -280,14 +383,15 @@
       if (ctx.state === 'suspended') await ctx.resume();
       const src = ctx.createMediaStreamSource(stream);
       // Gentle low-pass to reduce high harmonics that confuse detection
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 1200;
+      lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = mode === 'play' ? 1600 : 1200;
       analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
       src.connect(lp); lp.connect(analyser);
       buf = new Float32Array(analyser.fftSize);
       els.start.classList.add('hidden');
       try { await navigator.wakeLock?.request('screen'); } catch (_) {}
+      setMode(mode);
       loop();
     } catch (e) {
       let msg = 'לא ניתן לגשת למיקרופון.';
@@ -312,8 +416,13 @@
 
     const now = performance.now();
     let result = null;
+    const playing = mode === 'play';
+    if (playing && onsetCheck(rms, now)) {
+      // New pluck: forget the previous note so repeats (מי מי) are counted too
+      history.length = 0; curMidi = null; candMidi = null; candCount = 0;
+    }
     if (rms > 0.006) {
-      const r = yin(buf, ctx.sampleRate);
+      const r = yin(buf, ctx.sampleRate, 60, playing ? 1100 : 500);
       if (r && r.clarity > 0.85) result = r;
     }
 
@@ -323,10 +432,11 @@
       const sorted = [...history].sort((a, b) => a - b);
       const f = sorted[Math.floor(sorted.length / 2)];
       lastSeen = now;
-      render(f, now);
-    } else if (now - lastSeen > 1200) {
+      if (playing) renderPlay(f); else render(f, now);
+    } else if (now - lastSeen > (playing ? 700 : 1200)) {
       history.length = 0;
-      idle();
+      if (playing) { if (curMidi !== null || !pNote.classList.contains('idle')) idlePlay(); }
+      else idle();
     }
     requestAnimationFrame(loop);
   }

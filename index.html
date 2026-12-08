@@ -35,7 +35,7 @@
   .mode button { background: none; border: 1px solid var(--line); color: var(--text);
     border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 
-  main { width: 100%; max-width: 480px; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+  main { width: 100%; max-width: 480px; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; }
 
 
   .meter { position: relative; height: 72px; margin: 0 8px; direction: ltr; }
@@ -71,96 +71,54 @@
   .start p { color: var(--muted); max-width: 320px; line-height: 1.5; margin: 0; }
   .start .err { color: #f87171; }
   .hidden { display: none !important; }
-  header .btns { display: flex; gap: 8px; }
 
-  /* ---------- Personal face ---------- */
-  .face-wrap { position: relative; width: 200px; height: 200px; margin: 0 auto; }
-  .face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--panel);
-    border: 6px solid var(--line); transition: border-color .25s, box-shadow .25s; }
-  .face img { width: 100%; height: 100%; object-fit: cover; display: block;
-    transition: transform .35s cubic-bezier(.3,1.6,.5,1), filter .35s; }
-  .face .ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; color: var(--muted); font-size: 15px; gap: 6px; text-align: center; }
-  .face .ph b { font-size: 40px; }
-  .face-wrap.low .face { border-color: var(--low); }
-  .face-wrap.high .face { border-color: var(--high); }
-  .face-wrap.ok .face { border-color: var(--ok); box-shadow: 0 0 0 8px rgba(52,211,153,.18), 0 0 40px rgba(52,211,153,.45); }
-  /* Single-photo fallback: body language instead of a real expression */
-  .face-wrap.low.fb img { transform: rotate(-8deg) scale(1.08) translateY(4%); filter: saturate(.6) brightness(.9); }
-  .face-wrap.high.fb img { transform: rotate(8deg) scale(1.12); filter: saturate(1.3) contrast(1.1); }
-  .face-wrap.ok.fb img { transform: scale(1.06); filter: saturate(1.2) brightness(1.08); }
-  .face-wrap.far .face { animation: shake .45s ease-in-out infinite; }
-  .face-wrap.ok .face { animation: bounce .6s ease-out; }
-  @keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-5px) rotate(-2deg) } 75% { transform: translateX(5px) rotate(2deg) } }
-  @keyframes bounce { 0% { transform: scale(1) } 40% { transform: scale(1.1) } 70% { transform: scale(.97) } 100% { transform: scale(1) } }
-  .bubble { position: absolute; top: -6px; left: -18px; background: var(--text); color: var(--bg);
-    font-weight: 700; font-size: 16px; padding: 8px 12px; border-radius: 16px; white-space: nowrap;
-    transform-origin: bottom right; transition: transform .2s, opacity .2s; }
-  .bubble::after { content: ""; position: absolute; bottom: -7px; right: 18px; border: 8px solid transparent;
-    border-top-color: var(--text); border-bottom: 0; }
+  /* ---------- Character drawings ---------- */
+  .pic-wrap { --ph: clamp(200px, 36vh, 380px); position: relative; height: var(--ph); width: calc(var(--ph) * .75);
+    max-width: 100%; margin: 0 auto; }
+  .pic { position: absolute; inset: 0; border-radius: 22px; overflow: hidden; background: var(--panel);
+    border: 5px solid var(--line); transition: border-color .25s, box-shadow .25s; }
+  .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; }
+  .pic img.on { opacity: 1; }
+  .pic-wrap.low .pic { border-color: var(--low); }
+  .pic-wrap.high .pic { border-color: var(--high); }
+  .pic-wrap.ok .pic { border-color: var(--ok); box-shadow: 0 0 0 7px rgba(52,211,153,.18), 0 0 40px rgba(52,211,153,.45);
+    animation: bounce .6s ease-out; }
+  .pic-wrap.far .pic { animation: shake .45s ease-in-out infinite; }
+  @keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-5px) rotate(-1.5deg) } 75% { transform: translateX(5px) rotate(1.5deg) } }
+  @keyframes bounce { 0% { transform: scale(1) } 40% { transform: scale(1.06) } 70% { transform: scale(.98) } 100% { transform: scale(1) } }
+  .bubble { position: absolute; top: 14px; left: -14px; background: #fff; color: #111418; z-index: 2;
+    font-weight: 800; font-size: 17px; padding: 8px 14px; border-radius: 16px; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,.35); transform-origin: top left; transition: transform .2s, opacity .2s; }
   .bubble.off { transform: scale(.4); opacity: 0; }
-  .badge { position: absolute; bottom: -4px; right: -10px; background: var(--panel); border: 3px solid var(--bg);
-    border-radius: 999px; min-width: 64px; padding: 4px 12px; text-align: center; font-size: 30px; font-weight: 700;
+  .badge { position: absolute; bottom: -12px; right: -12px; z-index: 2; background: var(--panel); border: 3px solid var(--bg);
+    border-radius: 999px; min-width: 64px; padding: 4px 12px; text-align: center; font-size: 28px; font-weight: 700;
     direction: ltr; line-height: 1.2; }
   .badge sub { font-size: 14px; color: var(--muted); }
-  .freq { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; direction: ltr; }
-  @media (prefers-reduced-motion: reduce) { .face, .face img { animation: none !important; transition: none !important; } }
-
-  /* ---------- Settings sheet ---------- */
-  .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
-  .panel { background: var(--panel); width: 100%; max-width: 480px; border-radius: 22px 22px 0 0; max-height: 92vh; overflow-y: auto;
-    padding: 20px 18px calc(env(safe-area-inset-bottom) + 18px); display: flex; flex-direction: column; gap: 14px; }
-  .panel h2 { margin: 0; font-size: 22px; }
-  .panel .hint { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.5; }
-  .panel input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 12px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .slot { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 10px; text-align: center;
-    display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
-  .slot .pic { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: var(--panel);
-    display: flex; align-items: center; justify-content: center; font-size: 30px; border: 3px solid var(--line); }
-  .slot .pic img { width: 100%; height: 100%; object-fit: cover; }
-  .slot b { font-size: 15px; } .slot small { color: var(--muted); font-size: 12px; line-height: 1.35; }
-  .slot .del { position: absolute; top: 6px; left: 6px; background: none; border: none; color: var(--muted); font-size: 18px; padding: 4px 8px; }
-  .primary { font: inherit; font-size: 18px; font-weight: 600; padding: 14px; border-radius: 999px; border: none;
-    background: var(--ok); color: #06281c; }
-  .ghost { font: inherit; font-size: 16px; padding: 12px; border-radius: 999px; border: 1px solid var(--line);
-    background: none; color: var(--text); }
-
-  /* ---------- Cropper ---------- */
-  .crop { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 18px; padding: 20px; }
-  .crop p { color: var(--muted); margin: 0; text-align: center; }
-  .cropbox { position: relative; width: min(80vw, 320px); aspect-ratio: 1; border-radius: 50%; overflow: hidden;
-    touch-action: none; outline: 3px solid var(--text); }
-  .cropbox img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; pointer-events: none; }
-  .crop input[type=range] { width: min(80vw, 320px); }
-  .crop .row { display: flex; gap: 12px; }
+  .freq { text-align: center; color: var(--muted); font-size: 14px; margin-top: 16px; direction: ltr; }
+  .start .pic-wrap { --ph: clamp(180px, 40vh, 360px); }
+  .start .pic img { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .pic, .pic img { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 
 <div class="start" id="start">
-  <div class="face-wrap hidden" id="startFace"><div class="face"><img alt=""></div></div>
-  <h1 style="font-size:28px" id="startTitle">🎸 טיונר לגיטרה</h1>
+  <div class="pic-wrap"><div class="pic"><img src="img/neutral.jpg" alt=""></div></div>
+  <h1 style="font-size:28px">🎸 טיונר לגיטרה</h1>
   <p>כיוון סטנדרטי: E A D G B E.<br>פרטו מיתר אחד בכל פעם וההוראות יופיעו על המסך.</p>
   <button id="startBtn">התחל</button>
-  <button class="ghost" id="startPhotos" style="font-size:16px;padding:10px 22px">📷 תמונות אישיות</button>
   <p class="err hidden" id="err"></p>
 </div>
 
 <header>
   <h1>טיונר</h1>
-  <div class="mode btns"><button id="photosBtn">📷 תמונות</button><button id="modeBtn">זיהוי אוטומטי</button></div>
+  <div class="mode"><button id="modeBtn">זיהוי אוטומטי</button></div>
 </header>
 
 <main>
   <div>
-    <div class="face-wrap" id="faceWrap">
-      <div class="face" id="face">
-        <img id="faceImg" alt="" class="hidden">
-        <div class="ph" id="facePh"><b>📷</b>לחצו כאן<br>להוספת תמונה</div>
-      </div>
+    <div class="pic-wrap" id="picWrap">
+      <div class="pic" id="pic"></div>
       <div class="bubble off" id="bubble"></div>
       <div class="badge" id="noteName">–</div>
     </div>
@@ -183,26 +141,6 @@
 
   <div class="strings" id="strings"></div>
 </main>
-
-<div class="sheet hidden" id="sheet">
-  <div class="panel">
-    <h2>התאמה אישית</h2>
-    <input type="text" id="kidName" placeholder="שם (לא חובה)" maxlength="20" autocomplete="off">
-    <p class="hint">בחרו תמונה מהגלריה או צלמו עכשיו. הכי כיף לצלם 4 פרצופים שונים! אם יש רק תמונה אחת, היא תזוז ותשתנה לפי המצב.</p>
-    <div class="slots" id="slots"></div>
-    <p class="hint">🔒 התמונות נשמרות רק במכשיר הזה ולא עולות לאינטרנט.</p>
-    <button class="primary" id="closeSheet">סיום</button>
-  </div>
-</div>
-
-<div class="crop hidden" id="crop">
-  <p>גררו כדי למקם את הפנים בעיגול</p>
-  <div class="cropbox" id="cropbox"><img id="cropImg" alt=""></div>
-  <input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1" aria-label="זום">
-  <div class="row"><button class="ghost" id="cropCancel">ביטול</button><button class="primary" id="cropOk">שמירה</button></div>
-</div>
-<input type="file" accept="image/*" id="fileIn" class="hidden">
-
 <script>
 (() => {
   // Standard tuning, low to high. Number = string number on the guitar.
@@ -224,130 +162,26 @@
     strings: $('strings'), scale: $('scale'), modeBtn: $('modeBtn'),
   };
 
-  // ---------- Personal photos (stored on this device only) ----------
-  const SLOTS = [
-    { key: 'neutral', title: 'רגיל', hint: 'פרצוף רגיל', icon: '🙂' },
-    { key: 'low', title: 'צריך למתוח', hint: 'פרצוף מתאמץ או עצוב', icon: '😬' },
-    { key: 'high', title: 'צריך לשחרר', hint: 'פרצוף מופתע או צועק', icon: '😱' },
-    { key: 'ok', title: 'מכוון!', hint: 'חיוך ענק', icon: '😄' },
-  ];
-  const store = {
-    get: k => { try { return localStorage.getItem('tuner.' + k); } catch (_) { return null; } },
-    set: (k, v) => { try { v == null ? localStorage.removeItem('tuner.' + k) : localStorage.setItem('tuner.' + k, v); return true; } catch (_) { return false; } },
-  };
-  const photos = {};
-  SLOTS.forEach(s => photos[s.key] = store.get('face.' + s.key));
-  let kidName = store.get('name') || '';
-  const anyPhoto = () => SLOTS.map(s => photos[s.key]).find(Boolean) || null;
-  const photoFor = st => photos[st === 'idle' ? 'neutral' : st] || photos.neutral || anyPhoto();
-
-  const faceWrap = $('faceWrap'), faceImg = $('faceImg'), facePh = $('facePh'), bubble = $('bubble');
-  let faceState = null, faceFar = false;
+  // ---------- Character drawings, one per state ----------
+  const PICS = { idle: 'img/neutral.jpg', low: 'img/low.jpg', high: 'img/high.jpg', ok: 'img/ok.jpg' };
+  const picWrap = $('picWrap'), bubble = $('bubble'), imgs = {};
+  for (const [k, src] of Object.entries(PICS)) {
+    const im = document.createElement('img');
+    im.src = src; im.alt = '';
+    $('pic').appendChild(im); imgs[k] = im;
+  }
+  let faceState = null, faceFar = null;
   function setFace(st, far = false, say = '') {
     if (st !== faceState) {
       faceState = st;
-      const src = photoFor(st);
-      faceImg.classList.toggle('hidden', !src);
-      facePh.classList.toggle('hidden', !!src);
-      if (src && faceImg.getAttribute('src') !== src) faceImg.src = src;
-      const own = st !== 'idle' && photos[st];
-      faceWrap.className = 'face-wrap ' + (st === 'idle' ? '' : st) + (src && !own ? ' fb' : '');
+      for (const k in imgs) imgs[k].classList.toggle('on', k === st);
+      picWrap.className = 'pic-wrap ' + (st === 'idle' ? '' : st);
       faceFar = null;
     }
-    if (far !== faceFar) { faceFar = far; faceWrap.classList.toggle('far', far); }
+    if (far !== faceFar) { faceFar = far; picWrap.classList.toggle('far', far); }
     if (bubble.textContent !== say) bubble.textContent = say;
     bubble.classList.toggle('off', !say);
   }
-  function refreshFace() {
-    const s = faceState || 'idle'; faceState = null; setFace(s, false, bubble.textContent);
-    const startFace = $('startFace'), src = photoFor('idle');
-    startFace.classList.toggle('hidden', !src);
-    if (src) startFace.querySelector('img').src = src;
-    $('startTitle').textContent = kidName ? `🎸 היי ${kidName}!` : '🎸 טיונר לגיטרה';
-  }
-
-  // Settings sheet
-  const sheet = $('sheet'), slotsEl = $('slots'), fileIn = $('fileIn');
-  let pickingKey = null;
-  function renderSlots() {
-    slotsEl.innerHTML = '';
-    SLOTS.forEach(s => {
-      const d = document.createElement('div');
-      d.className = 'slot';
-      d.innerHTML = `<div class="pic">${photos[s.key] ? '<img alt="">' : s.icon}</div><b></b><small></small>` +
-        (photos[s.key] ? '<button class="del" aria-label="מחיקה">✕</button>' : '');
-      d.querySelector('b').textContent = s.title;
-      d.querySelector('small').textContent = s.hint;
-      if (photos[s.key]) d.querySelector('img').src = photos[s.key];
-      d.addEventListener('click', e => {
-        if (e.target.classList.contains('del')) {
-          photos[s.key] = null; store.set('face.' + s.key, null); renderSlots(); refreshFace(); return;
-        }
-        pickingKey = s.key; fileIn.value = ''; fileIn.click();
-      });
-      slotsEl.appendChild(d);
-    });
-  }
-  const openSheet = () => { $('kidName').value = kidName; renderSlots(); sheet.classList.remove('hidden'); };
-  $('photosBtn').addEventListener('click', openSheet);
-  $('startPhotos').addEventListener('click', openSheet);
-  $('face').addEventListener('click', () => { if (!anyPhoto()) openSheet(); });
-  $('closeSheet').addEventListener('click', () => {
-    kidName = $('kidName').value.trim(); store.set('name', kidName || null);
-    sheet.classList.add('hidden'); refreshFace();
-  });
-  sheet.addEventListener('click', e => { if (e.target === sheet) $('closeSheet').click(); });
-
-  // Cropper: drag + zoom inside a circle, saved as a 480px square JPEG
-  const crop = $('crop'), cropbox = $('cropbox'), cropImg = $('cropImg'), cropZoom = $('cropZoom');
-  let cz = { base: 1, zoom: 1, x: 0, y: 0, w: 0, h: 0, box: 0 };
-  function cropApply() {
-    const s = cz.base * cz.zoom, W = cz.w * s, H = cz.h * s;
-    cz.x = Math.min(0, Math.max(cz.box - W, cz.x));
-    cz.y = Math.min(0, Math.max(cz.box - H, cz.y));
-    cropImg.style.transform = `translate(${cz.x}px, ${cz.y}px) scale(${s})`;
-  }
-  fileIn.addEventListener('change', () => {
-    const f = fileIn.files && fileIn.files[0];
-    if (!f) return;
-    const url = URL.createObjectURL(f);
-    cropImg.onload = () => {
-      crop.classList.remove('hidden');
-      cz.box = cropbox.clientWidth; cz.w = cropImg.naturalWidth; cz.h = cropImg.naturalHeight;
-      cz.base = cz.box / Math.min(cz.w, cz.h); cz.zoom = 1.6; cropZoom.value = cz.zoom;
-      const s = cz.base * cz.zoom;
-      cz.x = (cz.box - cz.w * s) / 2; cz.y = (cz.box - cz.h * s) * 0.35; // faces are usually in the upper part
-      cropApply();
-    };
-    cropImg.src = url;
-  });
-  cropZoom.addEventListener('input', () => {
-    const c = cz.box / 2, old = cz.base * cz.zoom;
-    cz.zoom = +cropZoom.value;
-    const k = (cz.base * cz.zoom) / old;
-    cz.x = c - (c - cz.x) * k; cz.y = c - (c - cz.y) * k;
-    cropApply();
-  });
-  let drag = null;
-  cropbox.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cropbox.setPointerCapture(e.pointerId); });
-  cropbox.addEventListener('pointermove', e => {
-    if (!drag) return;
-    cz.x += e.clientX - drag.x; cz.y += e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; cropApply();
-  });
-  cropbox.addEventListener('pointerup', () => drag = null);
-  cropbox.addEventListener('pointercancel', () => drag = null);
-  const closeCrop = () => { crop.classList.add('hidden'); URL.revokeObjectURL(cropImg.src); };
-  $('cropCancel').addEventListener('click', closeCrop);
-  $('cropOk').addEventListener('click', () => {
-    const OUT = 480, s = cz.base * cz.zoom, c = document.createElement('canvas');
-    c.width = c.height = OUT;
-    c.getContext('2d').drawImage(cropImg, -cz.x / s, -cz.y / s, cz.box / s, cz.box / s, 0, 0, OUT, OUT);
-    const data = c.toDataURL('image/jpeg', 0.85);
-    photos[pickingKey] = data;
-    if (!store.set('face.' + pickingKey, data)) alert('לא הצלחתי לשמור את התמונה במכשיר');
-    closeCrop(); renderSlots(); refreshFace();
-  });
-  refreshFace();
   setFace('idle');
 
   // Build meter ticks
@@ -528,7 +362,7 @@
       els.needle.style.background = 'var(--ok)';
       if (!inTuneSince) inTuneSince = now;
       if (now - inTuneSince > 600) { done.add(idx); btns[idx].classList.add('done'); }
-      setFace('ok', false, kidName ? `כל הכבוד ${kidName}! 🎉` : 'מושלם! 🎉');
+      setFace('ok', false, 'מושלם! 🎉');
     } else {
       inTuneSince = 0;
       const tight = c < 0; // pitch too low -> tighten
@@ -539,7 +373,7 @@
         ? `הצליל נמוך מדי – סובבו את הפין כדי להדק את מיתר ${s.num}`
         : `הצליל גבוה מדי – סובבו את הפין כדי לרפות את מיתר ${s.num}`;
       els.needle.style.background = tight ? 'var(--low)' : 'var(--high)';
-      setFace(tight ? 'low' : 'high', abs > 30, tight ? 'תמתח אותי! 💪' : 'תשחרר אותי! 😵');
+      setFace(tight ? 'low' : 'high', abs > 30, tight ? 'למתוח! 💪' : 'לשחרר! 😮‍💨');
     }
   }
 

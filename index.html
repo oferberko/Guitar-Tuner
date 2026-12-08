@@ -137,6 +137,11 @@
   .sheet g.nt.cur.wrong .hd, .sheet g.nt.cur.wrong .nm { fill: #dc2626; }
   .sheet g.nt.cur.wrong .hl { stroke: #dc2626; fill: rgba(220,38,38,.18); }
   .sheet g.nt.cur.wrong { animation: shake .35s; }
+  .song-head .play-btn { white-space: nowrap; flex: none; font-size: 16px; font-weight: 700; background: var(--ok); color: #06281c; border: none; padding: 6px 16px; }
+  .song-head .play-btn.stop { background: #f87171; color: #2b0808; }
+  .tempo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 14px; }
+  .tempo input { flex: 1; accent-color: var(--ok); }
+  .tempo b { color: var(--text); min-width: 34px; text-align: center; direction: ltr; }
   .song-msg { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; margin-top: 8px; }
   .song-msg.good { color: var(--ok); font-weight: 700; font-size: 18px; }
   .play-view { text-align: center; }
@@ -209,7 +214,13 @@
   <div class="song-only">
     <div class="song-head">
       <select id="songSel"></select>
+      <button class="play-btn" id="playBtn">▶ השמע</button>
       <button id="restartBtn">מההתחלה</button>
+    </div>
+    <div class="tempo">
+      <span>קצב</span>
+      <span>🐢</span><input type="range" id="tempo" min="40" max="160" step="5" value="80"><span>🐇</span>
+      <b id="tempoVal">80</b>
     </div>
     <div class="staves"><div class="track" id="track"></div></div>
     <div class="song-msg" id="songMsg">&nbsp;</div>
@@ -306,6 +317,7 @@
   let mode = ['play', 'song'].includes(localStorage.getItem('mode')) ? localStorage.getItem('mode') : 'tune';
   const tabBtns = [...document.querySelectorAll('#tabs button')];
   function setMode(m) {
+    if (m !== 'song' && typeof stopSong === 'function') stopSong();
     mode = m;
     localStorage.setItem('mode', m);
     document.body.classList.toggle('play', m !== 'tune');
@@ -387,13 +399,85 @@
   SONGS.forEach((sg, i) => songSel.add(new Option(sg.name, i)));
   songSel.value = Math.min(+localStorage.getItem('song') || 0, SONGS.length - 1);
   songSel.addEventListener('change', () => { localStorage.setItem('song', songSel.value); loadSong(); });
-  $('restartBtn').addEventListener('click', () => setPos(0));
+  $('restartBtn').addEventListener('click', () => { stopSong(); setPos(0); });
+
+  // ---------- Song playback: the app plays the notes at the chosen tempo ----------
+  const tempoEl = $('tempo'), tempoVal = $('tempoVal'), playBtn = $('playBtn');
+  tempoEl.value = localStorage.getItem('tempo') || 80;
+  tempoVal.textContent = tempoEl.value;
+  tempoEl.addEventListener('input', () => { tempoVal.textContent = tempoEl.value; localStorage.setItem('tempo', tempoEl.value); });
+  let songPlaying = false, playTimer = 0, ignoreMicUntil = 0;
+  const pluckCache = {};
+  function pluckBuffer(freq) {
+    // Karplus–Strong plucked-string sound
+    const key = freq.toFixed(2);
+    if (pluckCache[key]) return pluckCache[key];
+    const sr = ctx.sampleRate, len = Math.floor(sr * 1.8), N = Math.max(2, Math.round(sr / freq));
+    const b = ctx.createBuffer(1, len, sr), out = b.getChannelData(0), d = new Float32Array(N);
+    for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0, k = 0; i < len; i++) {
+      const nx = (k + 1) % N, v = d[k];
+      out[i] = v;
+      d[k] = 0.996 * 0.5 * (v + d[nx]);
+      k = nx;
+    }
+    for (let i = len - 2000; i < len; i++) out[i] *= (len - i) / 2000; // fade out
+    return (pluckCache[key] = b);
+  }
+  let outBus;
+  function playNoteSound(n, dur) {
+    if (!outBus) {
+      const comp = ctx.createDynamicsCompressor();
+      outBus = ctx.createGain(); outBus.gain.value = 1.6;
+      outBus.connect(comp); comp.connect(ctx.destination);
+    }
+    // Guitar sounds an octave below the written note
+    const midi = 12 * (n.oct + 1) + n.pc - 12;
+    const src = ctx.createBufferSource();
+    src.buffer = pluckBuffer(440 * Math.pow(2, (midi - 69) / 12));
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1, ctx.currentTime);
+    g.gain.setTargetAtTime(0, ctx.currentTime + dur * 0.95, 0.05);
+    src.connect(g); g.connect(outBus);
+    src.start(); src.stop(ctx.currentTime + dur + 0.4);
+  }
+  function stopSong() {
+    if (!songPlaying) return;
+    songPlaying = false;
+    clearTimeout(playTimer);
+    playBtn.textContent = '▶ השמע'; playBtn.classList.remove('stop');
+    ignoreMicUntil = performance.now() + 700; // don't let the app "hear" its own last note
+    history.length = 0;
+    pNote.classList.add('idle'); pNote.textContent = 'נגנו צליל';
+    setPos(0);
+  }
+  playBtn.addEventListener('click', async () => {
+    if (songPlaying) return stopSong();
+    if (!ctx) return;
+    if (ctx.state !== 'running') await ctx.resume();
+    songPlaying = true;
+    playBtn.textContent = '■ עצור'; playBtn.classList.add('stop');
+    let i = pos >= notes.length ? 0 : pos;
+    const step = () => {
+      if (!songPlaying) return;
+      if (i >= notes.length) return stopSong();
+      const beat = 60 / +tempoEl.value;
+      setPos(i);
+      setFace('ok', false, `${notes[i].name} 🎵`);
+      pNote.classList.remove('idle'); pNote.textContent = notes[i].name;
+      playNoteSound(notes[i], beat);
+      const endOfPhrase = i + 1 < notes.length && notes[i + 1].phrase !== notes[i].phrase;
+      i++;
+      playTimer = setTimeout(step, beat * 1000 * (endOfPhrase ? 2 : 1)); // short rest between phrases
+    };
+    step();
+  });
 
   function parseNote(tok) {
     const m = tok.match(/^(דו|רה|מי|פה|סול|לה|סי)(#?)([+-]*)$/);
     if (!m) return null;
     const oct = 4 + (m[3].match(/\+/g) || []).length - (m[3].match(/-/g) || []).length;
-    return { name: m[1] + m[2], pc: (PC[m[1]] + (m[2] ? 1 : 0)) % 12, sharp: !!m[2],
+    return { oct, name: m[1] + m[2], pc: (PC[m[1]] + (m[2] ? 1 : 0)) % 12, sharp: !!m[2],
              step: STEP[m[1]] + (oct - 4) * 7 }; // step 0 = דו under the staff
   }
 
@@ -584,6 +668,7 @@
   });
 
   function loop() {
+    if (songPlaying || performance.now() < ignoreMicUntil) { requestAnimationFrame(loop); return; }
     analyser.getFloatTimeDomainData(buf);
     let rms = 0;
     for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
@@ -666,7 +751,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '12';
+  const APP_VERSION = '13';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

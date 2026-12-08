@@ -117,15 +117,26 @@
     border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; max-width: 65%; }
   .song-head button { font: inherit; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--text);
     border-radius: 999px; padding: 4px 12px; }
-  .phrases { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 14px; padding: 8px; }
-  .phrase { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .phrase .pn { color: var(--muted); font-size: 12px; width: 38px; flex: none; }
-  .phrase .nt { font: inherit; background: var(--bg); color: var(--text); border: 2px solid var(--line); border-radius: 10px;
-    padding: 3px 10px; font-size: 19px; font-weight: 700; transition: background .15s, border-color .15s; }
-  .phrase .nt.done { border-color: transparent; background: rgba(52,211,153,.18); color: var(--ok); }
-  .phrase .nt.cur { border-color: var(--text); background: #2a313b; transform: scale(1.12); }
-  .phrase .nt.cur.wrong { border-color: #f87171; color: #f87171; animation: shake .35s; }
+  .staves { position: relative; overflow: hidden; aspect-ratio: 360 / 272; direction: ltr; }
+  .track { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
+  .card { aspect-ratio: 360 / 136; padding-bottom: 8px; transition: opacity .45s, transform .55s; transform-origin: top center; }
+  .card.past { opacity: 0; }
+  .card.next { opacity: .45; transform: scale(.94); }
+  .sheet { width: 100%; height: 100%; background: #fbfaf6; border-radius: 14px; display: block; }
+  .sheet .ln { stroke: #8fa3b3; stroke-width: 1; }
+  .sheet .clef { font-size: 62px; fill: #4b5563; }
+  .sheet .lbl { font-size: 13px; fill: #6b7280; font-weight: 700; direction: rtl; }
+  .sheet g.nt { cursor: pointer; transform-box: fill-box; transform-origin: center; }
+  .sheet g.nt .hd { fill: #1f2937; }
+  .sheet g.nt .ld { stroke: #1f2937; stroke-width: 1.4; }
+  .sheet g.nt .nm { font-size: 17px; font-weight: 800; fill: #1f2937; text-anchor: middle; }
+  .sheet g.nt .hl { fill: none; }
+  .sheet g.nt.done .hd, .sheet g.nt.done .nm { fill: #059669; }
+  .sheet g.nt.cur .hl { fill: rgba(59,130,246,.22); stroke: #3b82f6; stroke-width: 2; }
+  .sheet g.nt.cur .hd, .sheet g.nt.cur .nm { fill: #2563eb; }
+  .sheet g.nt.cur.wrong .hd, .sheet g.nt.cur.wrong .nm { fill: #dc2626; }
+  .sheet g.nt.cur.wrong .hl { stroke: #dc2626; fill: rgba(220,38,38,.18); }
+  .sheet g.nt.cur.wrong { animation: shake .35s; }
   .song-msg { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; margin-top: 8px; }
   .song-msg.good { color: var(--ok); font-weight: 700; font-size: 18px; }
   .play-view { text-align: center; }
@@ -200,7 +211,7 @@
       <select id="songSel"></select>
       <button id="restartBtn">מההתחלה</button>
     </div>
-    <div class="phrases" id="phrases"></div>
+    <div class="staves"><div class="track" id="track"></div></div>
     <div class="song-msg" id="songMsg">&nbsp;</div>
   </div>
 
@@ -359,40 +370,81 @@
   }
 
   // ---------- Song mode: follow the teacher's notes ----------
-  // To add a song: a name and its phrases, each phrase a list of notes (דו רה מי פה סול לה סי).
+  // To add a song: a name and its phrases (בתים). Notes: דו רה מי פה סול לה סי (+ # for sharp).
+  // Octave: plain = middle (from דו under the staff), "-" = one lower (לה- is the low לה), "+" = one higher.
   const SONGS = [
     { name: 'Yellow Submarine', phrases: [
       'מי פה סול',
       'מי רה מי דו',
-      'מי מי רה דו לה',
-      'לה מי מי רה',
+      'מי מי רה דו לה-',
+      'לה- מי מי רה',
     ] },
   ];
-  const PC = { 'דו': 0, 'דו#': 1, 'רה': 2, 'רה#': 3, 'מי': 4, 'פה': 5, 'פה#': 6, 'סול': 7, 'סול#': 8, 'לה': 9, 'לה#': 10, 'סי': 11 };
-  const songSel = $('songSel'), phrasesEl = $('phrases'), songMsg = $('songMsg');
-  let song, notes = [], pos = 0, wrongTimer = 0;
+  const PC = { 'דו': 0, 'רה': 2, 'מי': 4, 'פה': 5, 'סול': 7, 'לה': 9, 'סי': 11 };
+  const STEP = { 'דו': 0, 'רה': 1, 'מי': 2, 'פה': 3, 'סול': 4, 'לה': 5, 'סי': 6 };
+  const songSel = $('songSel'), track = $('track'), songMsg = $('songMsg');
+  let song, notes = [], cards = [], pos = 0, wrongTimer = 0;
   SONGS.forEach((sg, i) => songSel.add(new Option(sg.name, i)));
   songSel.value = Math.min(+localStorage.getItem('song') || 0, SONGS.length - 1);
   songSel.addEventListener('change', () => { localStorage.setItem('song', songSel.value); loadSong(); });
   $('restartBtn').addEventListener('click', () => setPos(0));
 
+  function parseNote(tok) {
+    const m = tok.match(/^(דו|רה|מי|פה|סול|לה|סי)(#?)([+-]*)$/);
+    if (!m) return null;
+    const oct = 4 + (m[3].match(/\+/g) || []).length - (m[3].match(/-/g) || []).length;
+    return { name: m[1] + m[2], pc: (PC[m[1]] + (m[2] ? 1 : 0)) % 12, sharp: !!m[2],
+             step: STEP[m[1]] + (oct - 4) * 7 }; // step 0 = דו under the staff
+  }
+
+  // Draw one phrase on a 5-line staff, notes left to right
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function drawPhrase(list, pi, total) {
+    const svg = el('svg', { viewBox: '0 0 360 128', class: 'sheet' });
+    const yOf = step => 90 - 5 * step; // דו (step 0) sits on the ledger line at y=90; staff = 40..80
+    for (let y = 40; y <= 80; y += 10) el('line', { x1: 8, x2: 352, y1: y, y2: y, class: 'ln' }, svg);
+    el('text', { x: 10, y: 92, class: 'clef' }, svg, '𝄞');
+    el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, `בית ${pi + 1} מתוך ${total}`);
+    const x0 = 66, span = 280;
+    list.forEach((n, i) => {
+      const x = x0 + (i + 0.5) * span / list.length, y = yOf(n.step);
+      const g = el('g', { class: 'nt' }, svg);
+      el('rect', { x: x - 20, y: 0, width: 40, height: 128, fill: 'transparent' }, g); // bigger tap target
+      el('circle', { cx: x, cy: y, r: 13, class: 'hl' }, g);
+      // ledger lines below / above the staff
+      for (let ly = 90; ly <= y; ly += 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
+      for (let ly = 30; ly >= y; ly -= 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
+      el('ellipse', { cx: x, cy: y, rx: 7.5, ry: 5.5, transform: `rotate(-20 ${x} ${y})`, class: 'hd' }, g);
+      if (n.sharp) el('text', { x: x - 20, y: y + 5, class: 'nm', style: 'font-size:15px' }, g, '♯');
+      el('text', { x, y: 121, class: 'nm' }, g, n.name);
+      n.el = g;
+    });
+    return svg;
+  }
+
   function loadSong() {
     song = SONGS[+songSel.value];
-    notes = [];
-    phrasesEl.innerHTML = '';
+    notes = []; cards = [];
+    track.innerHTML = '';
     song.phrases.forEach((ph, pi) => {
-      const row = document.createElement('div');
-      row.className = 'phrase';
-      row.innerHTML = `<span class="pn">בית ${pi + 1}</span>`;
-      ph.trim().split(/\s+/).forEach(n => {
-        const b = document.createElement('button');
-        b.className = 'nt'; b.textContent = n;
+      const list = ph.trim().split(/\s+/).map(parseNote).filter(Boolean);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.appendChild(drawPhrase(list, pi, song.phrases.length));
+      track.appendChild(card); cards.push(card);
+      list.forEach(n => {
         const idx = notes.length;
-        b.addEventListener('click', () => setPos(idx)); // tap a note to start from there
-        row.appendChild(b);
-        notes.push({ pc: PC[n], name: n, el: b, phrase: pi });
+        n.phrase = pi;
+        n.el.addEventListener('click', () => setPos(idx)); // tap a note to start from there
+        notes.push(n);
       });
-      phrasesEl.appendChild(row);
     });
     setPos(0);
   }
@@ -403,6 +455,10 @@
       n.el.classList.toggle('cur', i === pos);
       n.el.classList.remove('wrong');
     });
+    // Show the current phrase on top, the next one waiting below
+    const cur = pos < notes.length ? notes[pos].phrase : cards.length - 1;
+    cards.forEach((c, i) => { c.classList.toggle('past', i < cur); c.classList.toggle('next', i > cur); });
+    track.style.transform = `translateY(${-cur * 100 / cards.length}%)`;
     songIdle();
   }
   function songIdle() {
@@ -610,7 +666,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

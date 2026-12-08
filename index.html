@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-title" content="טיונר">
 <meta name="theme-color" content="#111418">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="apple-touch-icon-precomposed" href="apple-touch-icon-precomposed.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=11">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=11">
+<link rel="apple-touch-icon-precomposed" href="apple-touch-icon-precomposed.png?v=11">
+<link rel="icon" type="image/png" href="icons/icon-192.png?v=11">
 <title>טיונר לגיטרה</title>
 <style>
   :root {
@@ -666,7 +666,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

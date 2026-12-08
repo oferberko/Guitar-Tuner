@@ -107,6 +107,27 @@
   .bar { width: 100%; max-width: 480px; display: flex; justify-content: center; margin-top: 12px; }
   body.play .tune-only { display: none !important; }
   body:not(.play) .play-only { display: none !important; }
+  body:not(.song) .song-only { display: none !important; }
+  body.song .free-only { display: none !important; }
+  body.song .pic-wrap { --ph: clamp(140px, 24vh, 260px); }
+  body.song .pnote { font-size: 64px; min-height: 64px; }
+  body.song .pnote.idle { font-size: 22px; min-height: 64px; }
+  .song-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .song-head select { font: inherit; font-size: 16px; font-weight: 700; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; max-width: 65%; }
+  .song-head button { font: inherit; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--text);
+    border-radius: 999px; padding: 4px 12px; }
+  .phrases { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 8px; }
+  .phrase { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .phrase .pn { color: var(--muted); font-size: 12px; width: 38px; flex: none; }
+  .phrase .nt { font: inherit; background: var(--bg); color: var(--text); border: 2px solid var(--line); border-radius: 10px;
+    padding: 3px 10px; font-size: 19px; font-weight: 700; transition: background .15s, border-color .15s; }
+  .phrase .nt.done { border-color: transparent; background: rgba(52,211,153,.18); color: var(--ok); }
+  .phrase .nt.cur { border-color: var(--text); background: #2a313b; transform: scale(1.12); }
+  .phrase .nt.cur.wrong { border-color: #f87171; color: #f87171; animation: shake .35s; }
+  .song-msg { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; margin-top: 8px; }
+  .song-msg.good { color: var(--ok); font-weight: 700; font-size: 18px; }
   .play-view { text-align: center; }
   .pnote { font-size: 96px; font-weight: 800; line-height: 1; min-height: 96px; color: var(--ok); }
   .pnote.idle { color: var(--muted); font-size: 34px; font-weight: 700; min-height: 96px; display: flex;
@@ -138,6 +159,7 @@
   <div class="tabs" id="tabs">
     <button data-mode="tune" class="on">כיוון</button>
     <button data-mode="play">ניגון</button>
+    <button data-mode="song">שיר</button>
   </div>
   <div class="mode tune-only"><button id="modeBtn">זיהוי אוטומטי</button></div>
 </header>
@@ -166,7 +188,16 @@
     <div class="psub" id="pSub">&nbsp;</div>
   </div>
 
-  <div class="play-only">
+  <div class="song-only">
+    <div class="song-head">
+      <select id="songSel"></select>
+      <button id="restartBtn">מההתחלה</button>
+    </div>
+    <div class="phrases" id="phrases"></div>
+    <div class="song-msg" id="songMsg">&nbsp;</div>
+  </div>
+
+  <div class="play-only free-only">
     <div class="trail-head"><span>מה ניגנתי</span><button id="clearBtn">נקה</button></div>
     <div class="trail" id="trail"></div>
   </div>
@@ -222,7 +253,8 @@
     bubble.classList.toggle('off', !say);
   }
   setFace('idle');
-  document.body.classList.toggle('play', localStorage.getItem('mode') === 'play');
+  document.body.classList.toggle('play', ['play', 'song'].includes(localStorage.getItem('mode')));
+  document.body.classList.toggle('song', localStorage.getItem('mode') === 'song');
 
   // Build meter ticks
   for (let i = -50; i <= 50; i += 10) {
@@ -253,14 +285,15 @@
 
   // ---------- Mode: tune / play ----------
   const history = [];
-  let mode = localStorage.getItem('mode') === 'play' ? 'play' : 'tune';
+  let mode = ['play', 'song'].includes(localStorage.getItem('mode')) ? localStorage.getItem('mode') : 'tune';
   const tabBtns = [...document.querySelectorAll('#tabs button')];
   function setMode(m) {
     mode = m;
     localStorage.setItem('mode', m);
-    document.body.classList.toggle('play', m === 'play');
+    document.body.classList.toggle('play', m !== 'tune');
+    document.body.classList.toggle('song', m === 'song');
     tabBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-    if (lp) lp.frequency.value = m === 'play' ? 1600 : 1200;
+    if (lp) lp.frequency.value = m !== 'tune' ? 1600 : 1200;
     history.length = 0; lastSeen = 0;
     if (analyser) (m === 'play' ? idlePlay : idle)();
   }
@@ -298,9 +331,10 @@
     if (pNote.textContent !== name) pNote.textContent = name;
     pSub.textContent = `${LETTERS[pc]}${oct}  ·  ${f.toFixed(1)} Hz`;
     els.noteName.innerHTML = `${LETTERS[pc]}<sub>${oct}</sub>`;
-    setFace('ok', false, `${name} 🎵`);
+    if (mode !== 'song') setFace('ok', false, `${name} 🎵`);
     if (midi !== curMidi) {
       curMidi = midi;
+      if (mode === 'song') songNote(pc);
       const chip = document.createElement('span');
       chip.textContent = name;
       trail.appendChild(chip);
@@ -314,8 +348,86 @@
     pSub.innerHTML = '&nbsp;';
     els.noteName.textContent = '–';
     curMidi = null; candMidi = null; candCount = 0;
-    setFace('idle');
+    if (mode === 'song') songIdle(); else setFace('idle');
   }
+
+  // ---------- Song mode: follow the teacher's notes ----------
+  // To add a song: a name and its phrases, each phrase a list of notes (דו רה מי פה סול לה סי).
+  const SONGS = [
+    { name: 'Yellow Submarine', phrases: [
+      'מי מי סול',
+      'מי רה מי דו',
+      'מי מי רה דו לה',
+      'לה מי מי רה',
+    ] },
+  ];
+  const PC = { 'דו': 0, 'דו#': 1, 'רה': 2, 'רה#': 3, 'מי': 4, 'פה': 5, 'פה#': 6, 'סול': 7, 'סול#': 8, 'לה': 9, 'לה#': 10, 'סי': 11 };
+  const songSel = $('songSel'), phrasesEl = $('phrases'), songMsg = $('songMsg');
+  let song, notes = [], pos = 0, wrongTimer = 0;
+  SONGS.forEach((sg, i) => songSel.add(new Option(sg.name, i)));
+  songSel.value = Math.min(+localStorage.getItem('song') || 0, SONGS.length - 1);
+  songSel.addEventListener('change', () => { localStorage.setItem('song', songSel.value); loadSong(); });
+  $('restartBtn').addEventListener('click', () => setPos(0));
+
+  function loadSong() {
+    song = SONGS[+songSel.value];
+    notes = [];
+    phrasesEl.innerHTML = '';
+    song.phrases.forEach((ph, pi) => {
+      const row = document.createElement('div');
+      row.className = 'phrase';
+      row.innerHTML = `<span class="pn">בית ${pi + 1}</span>`;
+      ph.trim().split(/\s+/).forEach(n => {
+        const b = document.createElement('button');
+        b.className = 'nt'; b.textContent = n;
+        const idx = notes.length;
+        b.addEventListener('click', () => setPos(idx)); // tap a note to start from there
+        row.appendChild(b);
+        notes.push({ pc: PC[n], name: n, el: b, phrase: pi });
+      });
+      phrasesEl.appendChild(row);
+    });
+    setPos(0);
+  }
+  function setPos(p) {
+    pos = p;
+    notes.forEach((n, i) => {
+      n.el.classList.toggle('done', i < pos);
+      n.el.classList.toggle('cur', i === pos);
+      n.el.classList.remove('wrong');
+    });
+    songIdle();
+  }
+  function songIdle() {
+    if (pos >= notes.length) {
+      songMsg.className = 'song-msg good';
+      songMsg.textContent = 'ניגנת את כל השיר! 🎉';
+      setFace('ok', false, 'כל הכבוד! 🎸');
+    } else {
+      const n = notes[pos];
+      songMsg.className = 'song-msg';
+      songMsg.textContent = `בית ${n.phrase + 1} · התו הבא: ${n.name}`;
+      setFace('idle', false, `עכשיו ${n.name}`);
+    }
+  }
+  function songNote(pc) {
+    if (pos >= notes.length) return;
+    const want = notes[pos];
+    clearTimeout(wrongTimer);
+    if (pc === want.pc) {
+      want.el.classList.remove('wrong');
+      setPos(pos + 1);
+      if (pos < notes.length) setFace('ok', false, 'יפה! 🎵');
+    } else {
+      want.el.classList.remove('wrong'); void want.el.offsetWidth;
+      want.el.classList.add('wrong');
+      songMsg.className = 'song-msg';
+      songMsg.textContent = `ניגנת ${SOLFEGE[pc]} – צריך ${want.name}`;
+      setFace('high', false, `${want.name}, לא ${SOLFEGE[pc]}`);
+      wrongTimer = setTimeout(() => want.el.classList.remove('wrong'), 900);
+    }
+  }
+  loadSong();
 
   // ---------- Pitch detection (YIN) ----------
   function yin(buf, sampleRate, minF = 60, maxF = 500, threshold = 0.12) {
@@ -384,7 +496,7 @@
       const src = ctx.createMediaStreamSource(stream);
       // Gentle low-pass to reduce high harmonics that confuse detection
       lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = mode === 'play' ? 1600 : 1200;
+      lp.type = 'lowpass'; lp.frequency.value = mode !== 'tune' ? 1600 : 1200;
       analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
       src.connect(lp); lp.connect(analyser);
@@ -416,7 +528,7 @@
 
     const now = performance.now();
     let result = null;
-    const playing = mode === 'play';
+    const playing = mode !== 'tune';
     if (playing && onsetCheck(rms, now)) {
       // New pluck: forget the previous note so repeats (מי מי) are counted too
       history.length = 0; curMidi = null; candMidi = null; candCount = 0;

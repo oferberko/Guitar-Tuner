@@ -173,6 +173,8 @@
   .stats .bar2 i { display: block; height: 100%; width: 0; background: var(--ok); border-radius: 4px; transition: width .5s; }
   .stats .pts, .stats .fire { text-align: center; font-weight: 800; font-size: 17px; line-height: 1.1; }
   .stats .pts small, .stats .fire small { display: block; font-size: 10px; color: var(--muted); font-weight: 600; }
+  .stats .cloud { position: absolute; top: -7px; left: -5px; font-size: 13px; }
+  .stats { position: relative; }
   .toast { position: fixed; top: calc(env(safe-area-inset-top) + 70px); left: 50%; transform: translateX(-50%); z-index: 30;
     background: #fbbf24; color: #3b2603; font-weight: 800; font-size: 18px; border-radius: 999px; padding: 8px 18px;
     box-shadow: 0 6px 24px rgba(0,0,0,.5); animation: pop 1.8s ease-out forwards; pointer-events: none; white-space: nowrap; }
@@ -225,6 +227,7 @@
   </div>
   <div class="pts"><span id="ptsText">0</span>⭐<small id="ptsLeft">עוד 100 לפרס</small></div>
   <div class="fire"><span id="streakText">0</span>🔥<small>ימים ברצף</small></div>
+  <div class="cloud" id="cloud"></div>
 </button>
 <div class="modal hidden" id="modal"><div class="box">
   <img id="modalImg" src="img/ok.jpg" alt="">
@@ -713,6 +716,7 @@
       try { await navigator.wakeLock?.request('screen'); } catch (_) {}
       setMode(mode);
       els.stats.classList.remove('hidden');
+      cloudSync(true);
       renderStats();
       if (!localStorage.getItem('rulesSeen')) { localStorage.setItem('rulesSeen', '1'); showRules(); }
       loop();
@@ -825,7 +829,40 @@
   stats.prizes = stats.prizes || 0;    // prizes already given
   // Each prize is a bit further away: gaps of 100, 200, 300… → targets 100, 300, 600, 1000…
   const prizeTarget = () => { const k = stats.prizes + 1; return 50 * k * (k + 1); };
-  const saveStats = () => localStorage.setItem('stats', JSON.stringify(stats));
+  const saveStats = () => { localStorage.setItem('stats', JSON.stringify(stats)); syncDirty = true; };
+
+  // ---------- Cloud backup in the family's own Google Sheet (apps-script/Code.gs) ----------
+  const SYNC_URL = '';  // the Web app URL from Apps Script (…/exec)
+  const SYNC_KEY = '01816f08592c71e92fa05667';
+  let syncDirty = false, syncing = false;
+  function mergeStats(b) {
+    if (!b) return;
+    stats.points = Math.max(stats.points, b.points || 0);
+    stats.prizes = Math.max(stats.prizes, b.prizes || 0);
+    for (const k in (b.days || {})) stats.days[k] = Math.max(stats.days[k] || 0, b.days[k] || 0);
+    for (const k in (b.goal || {})) if (b.goal[k]) stats.goal[k] = true;
+    localStorage.setItem('stats', JSON.stringify(stats));
+  }
+  async function cloudSync(force = false) {
+    if (!SYNC_URL || syncing || (!force && !syncDirty)) return;
+    syncing = true; syncDirty = false;
+    try {
+      // text/plain avoids a CORS preflight, which Apps Script doesn't answer
+      const r = await fetch(SYNC_URL, { method: 'POST', body: JSON.stringify({ key: SYNC_KEY, stats }),
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, keepalive: true });
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      mergeStats(j.stats);
+      $('cloud').textContent = '☁️'; $('cloud').title = 'גיבוי בענן תקין';
+      if (typeof renderStats === 'function') renderStats();
+    } catch (_) {
+      syncDirty = true;
+      $('cloud').textContent = '⚠️'; $('cloud').title = 'אין חיבור לגיבוי בענן';
+    } finally { syncing = false; }
+  }
+  setInterval(cloudSync, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cloudSync(); else cloudSync(true); });
+  cloudSync(true);
   let lastSound = -1e9;
 
   function streak() {
@@ -951,7 +988,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '17';
+  const APP_VERSION = '18';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

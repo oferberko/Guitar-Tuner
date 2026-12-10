@@ -801,7 +801,7 @@
 
   // ---------- Daily practice timer + points ----------
   // Time counts only while he is actually playing (sound heard in the last 10 seconds).
-  const GOAL_SEC = 15 * 60, PRIZE_EVERY = 100, MIN_POINTS = 1, GOAL_POINTS = 5, SONG_POINTS = 3;
+  const GOAL_SEC = 15 * 60, MIN_POINTS = 1, GOAL_POINTS = 5, SONG_POINTS = 3;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   let stats;
@@ -810,6 +810,8 @@
   stats.goal = stats.goal || {};       // date -> true when 15 minutes reached
   stats.points = stats.points || 0;
   stats.prizes = stats.prizes || 0;    // prizes already given
+  // Each prize is a bit further away: gaps of 100, 200, 300… → targets 100, 300, 600, 1000…
+  const prizeTarget = () => { const k = stats.prizes + 1; return 50 * k * (k + 1); };
   const saveStats = () => localStorage.setItem('stats', JSON.stringify(stats));
   let lastSound = -1e9;
 
@@ -827,7 +829,7 @@
     $('tmText').classList.toggle('on', active);
     $('tmBar').style.width = Math.min(100, sec / GOAL_SEC * 100) + '%';
     $('ptsText').textContent = stats.points;
-    const next = (stats.prizes + 1) * PRIZE_EVERY;
+    const next = prizeTarget();
     $('ptsLeft').textContent = stats.points >= next ? 'מגיע פרס!' : `עוד ${next - stats.points} לפרס`;
     $('streakText').textContent = streak();
   }
@@ -856,7 +858,7 @@
     nextModal();
   });
   function checkPrize() {
-    const next = (stats.prizes + 1) * PRIZE_EVERY;
+    const next = prizeTarget();
     if (stats.points >= next && !modalQueue.some(m => m.prize)) {
       showModal(`🏆 ${next} נקודות!`, '<p>וואו! התאמנת המון.<br><b style="color:#fbbf24;font-size:20px">מגיע לך פרס! 🎁</b><br>תראה את המסך הזה לאבא.</p>',
         'קיבלתי את הפרס 🎁', () => { stats.prizes++; saveStats(); renderStats(); checkPrize(); });
@@ -876,7 +878,8 @@
       🎯 15 דקות ביום = ${GOAL_POINTS} נקודות בונוס<br>
       🎵 שיר שלם במוד שיר = ${SONG_POINTS} נקודות<br>
       🔥 כל יום שמגיעים ל-15 דקות מוסיף לרצף</p>
-      <p><b style="color:#fbbf24">ב-100 נקודות מקבלים פרס! 🎁</b></p>`, 'יאללה! 🎸');
+      <p><b style="color:#fbbf24">ב-${prizeTarget()} נקודות מקבלים פרס! 🎁</b><br>
+      <small>אחרי כל פרס, הפרס הבא קצת יותר רחוק 😉</small></p>`, 'יאללה! 🎸');
   }
   els.stats.addEventListener('click', showRules);
 
@@ -900,7 +903,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '14';
+  const APP_VERSION = '15';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

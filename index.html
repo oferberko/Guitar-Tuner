@@ -680,12 +680,26 @@
 
   async function start() {
     els.err.classList.add('hidden');
+    // Safari: create/resume the audio engine right at the tap, before any await,
+    // otherwise it may stay suspended forever.
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const resumed = ctx.resume().catch(() => {});
+    let stream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') await ctx.resume();
+    } catch (e) {
+      let msg = 'לא ניתן לגשת למיקרופון.';
+      if (!window.isSecureContext) msg += ' האפליקציה חייבת לרוץ מכתובת https.';
+      else if (e && e.name === 'NotAllowedError')
+        msg += ' ב-Safari: לוחצים על "aA" בשורת הכתובת ← הגדרות אתר ← מיקרופון ← "אפשר". אם זה לא עוזר: הגדרות האייפון ← Safari ← מיקרופון ← "שאל" או "אפשר".';
+      els.err.textContent = msg + (e ? ` (${e.name})` : '');
+      els.err.classList.remove('hidden');
+      return;
+    }
+    try {
+      await Promise.race([resumed, new Promise(r => setTimeout(r, 1500))]);
       const src = ctx.createMediaStreamSource(stream);
       // Gentle low-pass to reduce high harmonics that confuse detection
       lp = ctx.createBiquadFilter();
@@ -702,15 +716,13 @@
       if (!localStorage.getItem('rulesSeen')) { localStorage.setItem('rulesSeen', '1'); showRules(); }
       loop();
     } catch (e) {
-      let msg = 'לא ניתן לגשת למיקרופון.';
-      if (!window.isSecureContext) msg += ' האפליקציה חייבת לרוץ מכתובת https.';
-      else if (e && e.name === 'NotAllowedError') msg += ' יש לאשר גישה למיקרופון בהגדרות Safari.';
-      els.err.textContent = msg;
+      els.err.textContent = 'שגיאה בהפעלה: ' + (e && (e.name + ' ' + e.message));
       els.err.classList.remove('hidden');
     }
   }
   els.startBtn.addEventListener('click', start);
 
+  document.addEventListener('touchend', () => { if (ctx && ctx.state !== 'running') ctx.resume(); }, { passive: true });
   // Resume audio when returning to the app (iOS suspends it)
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume();
@@ -903,7 +915,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '15';
+  const APP_VERSION = '16';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
@@ -925,9 +937,12 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   setInterval(checkUpdate, 5 * 60 * 1000);
 
+  // No service worker any more: it caused stale pages and icon problems in Safari.
+  // Remove any old one and its caches.
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
   }
+  if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
 })();
 </script>
 </body>

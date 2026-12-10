@@ -186,6 +186,7 @@
   .modal h2 { margin: 12px 0 6px; font-size: 24px; }
   .modal p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
   .modal .rules { text-align: right; color: var(--text); font-size: 15px; }
+  .modal button.mini { font-size: 14px; padding: 8px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
   .modal button { font: inherit; font-size: 18px; font-weight: 700; border: none; border-radius: 999px; padding: 12px 28px;
     background: var(--ok); color: #06281c; }
   .update { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 16px);
@@ -886,18 +887,53 @@
   }
   function showRules() {
     showModal('⭐ איך מרוויחים נקודות', `<p class="rules">
-      ⏱ כל דקה של נגינה = ${MIN_POINTS} נקודה<br>
+      ⏱ כל דקה של נגינה במוד שיר = ${MIN_POINTS} נקודה<br>
       🎯 15 דקות ביום = ${GOAL_POINTS} נקודות בונוס<br>
       🎵 שיר שלם במוד שיר = ${SONG_POINTS} נקודות<br>
       🔥 כל יום שמגיעים ל-15 דקות מוסיף לרצף</p>
       <p><b style="color:#fbbf24">ב-${prizeTarget()} נקודות מקבלים פרס! 🎁</b><br>
-      <small>אחרי כל פרס, הפרס הבא קצת יותר רחוק 😉</small></p>`, 'יאללה! 🎸');
+      <small>אחרי כל פרס, הפרס הבא קצת יותר רחוק 😉</small></p>
+      <p style="font-size:13px">⏱ הזמן נספר רק כשמנגנים במוד "שיר".</p>
+      <p style="display:flex;gap:8px;justify-content:center">
+        <button type="button" class="mini" data-act="backup">💾 קוד גיבוי</button>
+        <button type="button" class="mini" data-act="restore">♻️ שחזור נקודות</button></p>`, 'יאללה! 🎸');
   }
+
+  // ---------- Backup / restore code (in case the app is deleted and added again) ----------
+  function backupCode() {
+    const goals = Object.keys(stats.goal).filter(k => stats.goal[k]);
+    return 'GT1-' + btoa(JSON.stringify({ p: stats.points, z: stats.prizes, g: goals, d: stats.days[today()] || 0, t: today() }));
+  }
+  function restoreCode(code) {
+    const o = JSON.parse(atob(code.trim().replace(/^GT1-/, '')));
+    if (typeof o.p !== 'number') throw new Error('bad code');
+    stats.points = Math.max(stats.points, o.p);
+    stats.prizes = Math.max(stats.prizes, o.z || 0);
+    (o.g || []).forEach(k => { stats.goal[k] = true; });
+    if (o.t === today()) stats.days[o.t] = Math.max(stats.days[o.t] || 0, o.d || 0);
+    saveStats(); renderStats();
+  }
+  $('modalText').addEventListener('click', async e => {
+    const act = e.target.dataset && e.target.dataset.act;
+    if (act === 'backup') {
+      const code = backupCode();
+      try { await navigator.clipboard.writeText(code); toast('📋 הקוד הועתק – שלחו אותו לאבא בוואטסאפ'); }
+      catch (_) { prompt('העתיקו את הקוד ושמרו אותו:', code); }
+    } else if (act === 'restore') {
+      const code = prompt('הדביקו כאן את קוד הגיבוי:');
+      if (!code) return;
+      try { restoreCode(code); toast(`♻️ שוחזר! יש לך ${stats.points} ⭐`); }
+      catch (_) { alert('הקוד לא תקין'); }
+    }
+  });
+  // Ask the browser to keep our data even when the phone is low on space
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
   els.stats.addEventListener('click', showRules);
 
   setInterval(() => {
     if (!ctx || document.hidden || ctx.state !== 'running') return;
-    const active = performance.now() - lastSound < 10000;
+    // Practice time counts only while playing a song in song mode (not tuning, not while the app plays)
+    const active = mode === 'song' && !songPlaying && performance.now() - lastSound < 10000;
     if (active) {
       const d = today();
       const sec = (stats.days[d] || 0) + 1;
@@ -915,7 +951,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '16';
+  const APP_VERSION = '17';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

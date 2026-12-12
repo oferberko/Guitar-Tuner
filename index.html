@@ -198,6 +198,10 @@
   .modal button.mini { font-size: 14px; padding: 8px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
   .modal button { font: inherit; font-size: 18px; font-weight: 700; border: none; border-radius: 999px; padding: 12px 28px;
     background: var(--ok); color: #06281c; }
+  .resume { position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; }
+  .resume button { font: inherit; font-size: 24px; font-weight: 800; line-height: 1.5; border: none; border-radius: 28px;
+    padding: 28px 40px; background: var(--ok); color: #06281c; }
+  .resume small { font-size: 16px; font-weight: 600; }
   .update { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 16px);
     z-index: 20; display: flex; align-items: center; gap: 12px; background: var(--text); color: var(--bg);
     border-radius: 999px; padding: 8px 8px 8px 18px; font-weight: 700; box-shadow: 0 6px 24px rgba(0,0,0,.5); white-space: nowrap; }
@@ -216,6 +220,7 @@
   <p class="err hidden" id="err"></p>
 </div>
 
+<div class="resume hidden" id="resume"><button id="resumeBtn">🎤<br>המיקרופון נעצר<br><small>לחצו כאן כדי להמשיך</small></button></div>
 <div class="update hidden" id="update">יש גרסה חדשה 🎉 <button id="updateBtn">עדכן</button></div>
 
 <header>
@@ -816,16 +821,20 @@
   }
 
   // ---------- Audio ----------
-  let ctx, analyser, buf, lp, lastSeen = 0;
+  let ctx, analyser, buf, lp, stream, lastSeen = 0, looping = false, zeroFrames = 0;
   let inTuneSince = 0;
 
   async function start() {
     els.err.classList.add('hidden');
     // Safari: create/resume the audio engine right at the tap, before any await,
     // otherwise it may stay suspended forever.
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // (Re)start from scratch: after leaving the app iOS may have killed the mic or the audio engine.
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    if (ctx) { try { ctx.close(); } catch (_) {} }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    outBus = null;
     const resumed = ctx.resume().catch(() => {});
-    let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
@@ -851,25 +860,43 @@
       src.connect(lp); lp.connect(analyser);
       buf = new Float32Array(analyser.fftSize);
       els.start.classList.add('hidden');
+      $('resume').classList.add('hidden');
+      zeroFrames = 0;
+      stream.getAudioTracks().forEach(t => t.addEventListener('ended', showResume));
       try { await navigator.wakeLock?.request('screen'); } catch (_) {}
       setMode(mode);
       els.stats.classList.remove('hidden');
       cloudSync(true);
       renderStats();
       if (!localStorage.getItem('rulesSeen')) { localStorage.setItem('rulesSeen', '1'); showRules(); }
-      loop();
+      if (!looping) { looping = true; loop(); }
     } catch (e) {
+      $('resume').classList.add('hidden');
+      els.start.classList.remove('hidden');
       els.err.textContent = 'שגיאה בהפעלה: ' + (e && (e.name + ' ' + e.message));
       els.err.classList.remove('hidden');
     }
   }
   els.startBtn.addEventListener('click', start);
+  $('resumeBtn').addEventListener('click', start);
+  function showResume() {
+    if (!els.start.classList.contains('hidden')) return; // not started yet
+    $('resume').classList.remove('hidden');
+  }
+  // Coming back to the app: check the mic is still alive, otherwise offer to restart it
+  async function checkAudioAlive() {
+    if (document.hidden || !ctx || !els.start.classList.contains('hidden')) return;
+    const dead = !stream || stream.getAudioTracks().some(t => t.readyState === 'ended' || t.muted);
+    if (dead) return showResume();
+    try { await ctx.resume(); } catch (_) {}
+    setTimeout(() => { if (ctx.state !== 'running') showResume(); }, 600);
+  }
+  window.addEventListener('pageshow', checkAudioAlive);
+  window.addEventListener('focus', checkAudioAlive);
 
   document.addEventListener('touchend', () => { if (ctx && ctx.state !== 'running') ctx.resume(); }, { passive: true });
   // Resume audio when returning to the app (iOS suspends it)
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume();
-  });
+  document.addEventListener('visibilitychange', checkAudioAlive);
 
   function loop() {
     if (songPlaying || performance.now() < ignoreMicUntil) { requestAnimationFrame(loop); return; }
@@ -877,6 +904,8 @@
     let rms = 0;
     for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
     rms = Math.sqrt(rms / buf.length);
+    // A stream that gives exact silence for ~3 seconds is dead (iOS does this after leaving the app)
+    if (rms === 0 && !document.hidden) { if (++zeroFrames === 180) showResume(); } else zeroFrames = 0;
     if (rms > 0.01) lastSound = performance.now();
 
     const now = performance.now();
@@ -1153,7 +1182,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '25';
+  const APP_VERSION = '26';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

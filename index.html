@@ -465,8 +465,9 @@
       'מי מי רה דו לה-',
       'לה- מי מי רה',
     ] },
-    // Chord song: "G:4" = chord G, strum from string 4. The teacher's sheet starts with a repeat sign, so it's played twice.
-    { name: 'ועליך שלום (3 אקורדים)', chords: true, phrases: [
+    // Chord song: "G:4" = chord G, strum from string 4. Written right to left like the teacher's sheet,
+    // which starts with a repeat sign, so it's played twice.
+    { name: 'ואיך שלא – אריאל זילבר (3 אקורדים)', chords: true, phrases: [
       'G:4 C:3 G:4 Em:3',
       'G:4 C:3 G:4 Em:3',
     ] },
@@ -494,7 +495,7 @@
     for (let i = 0; i <= list.length; i++) // bar lines
       el('line', { x1: x0 + i * w, x2: x0 + i * w, y1: 34, y2: 120, class: 'ln', style: i % list.length ? '' : 'stroke-width:2.5' }, svg);
     list.forEach((n, i) => {
-      const cx = x0 + (i + 0.5) * w;
+      const cx = x0 + (list.length - i - 0.5) * w; // right to left, like the teacher's chord sheet
       const g = el('g', { class: 'nt' }, svg);
       el('rect', { x: cx - w / 2 + 4, y: 36, width: w - 8, height: 82, rx: 10, class: 'hl' }, g);
       el('text', { x: cx, y: 76, class: 'nm', style: 'font-size:34px' }, g, n.chord);
@@ -1151,7 +1152,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '21';
+  const APP_VERSION = '22';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

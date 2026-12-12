@@ -456,10 +456,10 @@
   }
 
   // ---------- Song mode: follow the teacher's notes ----------
-  // To add a song: a name and its phrases (בתים). Notes: דו רה מי פה סול לה סי (+ # for sharp).
+  // Song name format: 'Song – Artist'. To add a song: a name and its phrases (בתים). Notes: דו רה מי פה סול לה סי (+ # for sharp).
   // Octave: plain = middle (from דו under the staff), "-" = one lower (לה- is the low לה), "+" = one higher.
   const SONGS = [
-    { name: 'Yellow Submarine', phrases: [
+    { name: 'Yellow Submarine – The Beatles', phrases: [
       'מי פה סול',
       'מי רה מי דו',
       'מי מי רה דו לה-',
@@ -467,7 +467,7 @@
     ] },
     // Chord song: "G:4" = chord G, strum from string 4. Read left to right (the teacher's arrow marks the start);
     // played three times.
-    { name: 'ואיך שלא – אריאל זילבר (3 אקורדים)', chords: true, phrases: [
+    { name: 'ואיך שלא – אריאל זילבר', chords: true, phrases: [
       'Em:3 G:4 C:3 G:4',
       'Em:3 G:4 C:3 G:4',
       'Em:3 G:4 C:3 G:4',
@@ -1153,7 +1153,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '24';
+  const APP_VERSION = '25';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

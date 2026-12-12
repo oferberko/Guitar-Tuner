@@ -1,3 +1,6 @@
+/**
+ * @OnlyCurrentDoc  Limits this script's access to this one spreadsheet only.
+ */
 // Guitar app – points backup in your own Google Sheet.
 // Paste this whole file into Extensions → Apps Script of a new Google Sheet,
 // then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).

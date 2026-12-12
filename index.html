@@ -832,7 +832,7 @@
   const saveStats = () => { localStorage.setItem('stats', JSON.stringify(stats)); syncDirty = true; };
 
   // ---------- Cloud backup in the family's own Google Sheet (apps-script/Code.gs) ----------
-  const SYNC_URL = '';  // the Web app URL from Apps Script (…/exec)
+  const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzRk-wbfYJVVvjiqtYPE-EP9tybhHBkiCVffERjAlmGRAX3pWP4u27fjC8oKR5--M1K/exec';  // Web app URL from Apps Script
   const SYNC_KEY = '01816f08592c71e92fa05667';
   let syncDirty = false, syncing = false;
   function mergeStats(b) {
@@ -988,7 +988,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '18';
+  const APP_VERSION = '19';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

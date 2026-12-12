@@ -31,7 +31,14 @@
   body { display: flex; flex-direction: column; align-items: center;
     padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
     user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
-  header { width: 100%; max-width: 480px; display: flex; justify-content: space-between; align-items: baseline; }
+  header { width: 100%; max-width: 480px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  header .mode { margin-inline-start: auto; }
+  .gear { font-size: 20px; background: none; border: 1px solid var(--line); border-radius: 999px; width: 38px; height: 38px;
+    padding: 0; flex: none; }
+  .modal .set { text-align: right; margin: 6px 0 14px; }
+  .modal .set label { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+  .modal .set input[type=range] { width: 100%; accent-color: var(--ok); }
+  .modal .set .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   h1 { font-size: 20px; margin: 0; font-weight: 600; }
   .mode { font-size: 14px; color: var(--muted); }
   .mode button { background: none; border: 1px solid var(--line); color: var(--text);
@@ -218,6 +225,7 @@
     <button data-mode="song">שיר</button>
   </div>
   <div class="mode tune-only"><button id="modeBtn">זיהוי אוטומטי</button></div>
+  <button class="gear" id="gearBtn" aria-label="הגדרות">⚙️</button>
 </header>
 
 <button class="stats hidden" id="stats" aria-label="אימון יומי ונקודות">
@@ -387,12 +395,25 @@
   const rmsHist = [];
   $('clearBtn').addEventListener('click', () => { trail.innerHTML = ''; });
 
+  // ---------- Note-detection sensitivity (ניגון / שיר), set in ⚙️ ----------
+  // level: [volume gate, min clarity, YIN threshold, stable frames needed]
+  const SENS = {
+    1: [0.010, 0.90, 0.10, 4],
+    2: [0.008, 0.87, 0.12, 3],
+    3: [0.006, 0.85, 0.12, 3],
+    4: [0.004, 0.80, 0.15, 2],
+    5: [0.0025, 0.72, 0.20, 2],
+  };
+  const SENS_NAMES = { 1: 'נמוכה מאוד', 2: 'נמוכה', 3: 'רגילה', 4: 'גבוהה', 5: 'גבוהה מאוד' };
+  let sensLevel = +localStorage.getItem('sens') || 4;
+  const sens = () => SENS[sensLevel];
+
   function onsetCheck(rms, now) {
     // A new pluck makes the volume jump well above the recent minimum.
     rmsHist.push(rms);
     if (rmsHist.length > 12) rmsHist.shift();
     const minRecent = Math.min(...rmsHist);
-    if (rms > 0.015 && rms > minRecent * 2 && now - lastOnset > 180) {
+    if (rms > sens()[0] * 2.5 && rms > minRecent * 2 && now - lastOnset > 180) {
       lastOnset = now;
       rmsHist.length = 0; rmsHist.push(rms);
       return true;
@@ -403,16 +424,20 @@
   function renderPlay(f) {
     const midi = Math.round(69 + 12 * Math.log2(f / 440));
     const pc = ((midi % 12) + 12) % 12, oct = Math.floor(midi / 12) - 1;
-    if (midi === candMidi) candCount++; else { candMidi = midi; candCount = 1; }
-    if (candCount < 3) return; // wait until the reading is stable
+    // Compare by note name (ignore octave jumps from harmonics)
+    if (pc === candMidi) candCount++; else { candMidi = pc; candCount = 1; }
+    // In song mode the expected note is accepted a little faster
+    const expected = mode === 'song' && pos < notes.length && notes[pos].pc === pc;
+    const need = Math.max(1, sens()[3] - (expected ? 1 : 0));
+    if (candCount < need) return; // wait until the reading is stable
     const name = SOLFEGE[pc];
     pNote.classList.remove('idle');
     if (pNote.textContent !== name) pNote.textContent = name;
     pSub.textContent = `${LETTERS[pc]}${oct}  ·  ${f.toFixed(1)} Hz`;
     els.noteName.innerHTML = `${LETTERS[pc]}<sub>${oct}</sub>`;
     if (mode !== 'song') setFace('ok', false, `${name} 🎵`);
-    if (midi !== curMidi) {
-      curMidi = midi;
+    if (pc !== curMidi) {
+      curMidi = pc;
       if (mode === 'song') songNote(pc);
       const chip = document.createElement('span');
       chip.textContent = name;
@@ -748,9 +773,10 @@
       // New pluck: forget the previous note so repeats (מי מי) are counted too
       history.length = 0; curMidi = null; candMidi = null; candCount = 0;
     }
-    if (rms > 0.006) {
-      const r = yin(buf, ctx.sampleRate, 60, playing ? 1100 : 500);
-      if (r && r.clarity > 0.85) result = r;
+    const [gate, minClarity, yinThr] = playing ? sens() : SENS[3];
+    if (rms > gate) {
+      const r = yin(buf, ctx.sampleRate, 60, playing ? 1100 : 500, yinThr);
+      if (r && r.clarity > minClarity) result = r;
     }
 
     if (result) {
@@ -897,6 +923,7 @@
   function nextModal() {
     const m = modalQueue[0];
     if (!m) return $('modal').classList.add('hidden');
+    $('modalImg').classList.toggle('hidden', !!m.noImg);
     $('modalTitle').textContent = m.title;
     $('modalText').innerHTML = m.html;
     $('modalBtn').textContent = m.btn;
@@ -950,6 +977,25 @@
     if (o.t === today()) stats.days[o.t] = Math.max(stats.days[o.t] || 0, o.d || 0);
     saveStats(); renderStats();
   }
+  function showSettings() {
+    showModal('⚙️ הגדרות', `<div class="set">
+        <label><span>רגישות לזיהוי תווים</span><span id="sensName">${SENS_NAMES[sensLevel]}</span></label>
+        <input type="range" id="sensRange" min="1" max="5" step="1" value="${sensLevel}">
+        <div class="ends"><span>פחות רגיש</span><span>יותר רגיש</span></div>
+        <p style="font-size:13px;margin:8px 0 0">במוד "ניגון" ו"שיר". אם התו לא נקלט – להגדיל.
+        אם האפליקציה "שומעת" תווים שלא נוגנו – להקטין.</p>
+      </div>`, 'סגור');
+    modalQueue[modalQueue.length - 1].noImg = true;
+    if (modalQueue.length === 1) nextModal();
+  }
+  $('gearBtn').addEventListener('click', showSettings);
+  $('modalText').addEventListener('input', e => {
+    if (e.target.id !== 'sensRange') return;
+    sensLevel = +e.target.value;
+    localStorage.setItem('sens', sensLevel);
+    $('sensName').textContent = SENS_NAMES[sensLevel];
+  });
+
   $('modalText').addEventListener('click', async e => {
     const act = e.target.dataset && e.target.dataset.act;
     if (act === 'backup') {
@@ -988,7 +1034,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '19';
+  const APP_VERSION = '20';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

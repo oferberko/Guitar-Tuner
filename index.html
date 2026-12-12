@@ -465,7 +465,45 @@
       'מי מי רה דו לה-',
       'לה- מי מי רה',
     ] },
+    // Chord song: "G:4" = chord G, strum from string 4. The teacher's sheet starts with a repeat sign, so it's played twice.
+    { name: 'ועליך שלום (3 אקורדים)', chords: true, phrases: [
+      'G:4 C:3 G:4 Em:3',
+      'G:4 C:3 G:4 Em:3',
+    ] },
   ];
+  // Chord notes (pitch classes) and the easy voicing we play back (MIDI, as the guitar sounds)
+  const CHORDS = {
+    'G':  { he: 'סול',      pcs: [7, 11, 2], play: [50, 55, 59, 67] },
+    'C':  { he: 'דו',       pcs: [0, 4, 7],  play: [55, 60, 64] },
+    'Em': { he: 'מי מינור', pcs: [4, 7, 11], play: [55, 59, 64] },
+    'D':  { he: 'רה',       pcs: [2, 6, 9],  play: [50, 57, 62, 66] },
+    'Am': { he: 'לה מינור', pcs: [9, 0, 4],  play: [57, 64, 69, 72] },
+    'A':  { he: 'לה',       pcs: [9, 1, 4],  play: [57, 64, 69, 73] },
+    'E':  { he: 'מי',       pcs: [4, 8, 11], play: [52, 59, 64, 68] },
+    'Dm': { he: 'רה מינור', pcs: [2, 5, 9],  play: [50, 57, 62, 65] },
+  };
+  function parseChord(tok) {
+    const [name, from] = tok.split(':');
+    const c = CHORDS[name];
+    return c ? { chord: name, name, he: c.he, from: from || '', pcs: c.pcs, play: c.play } : null;
+  }
+  function drawChords(list, pi, total) {
+    const svg = el('svg', { viewBox: '0 0 360 128', class: 'sheet' });
+    el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, total > 1 ? `שורה ${pi + 1} מתוך ${total}` : '');
+    const x0 = 12, span = 336, w = span / list.length;
+    for (let i = 0; i <= list.length; i++) // bar lines
+      el('line', { x1: x0 + i * w, x2: x0 + i * w, y1: 34, y2: 120, class: 'ln', style: i % list.length ? '' : 'stroke-width:2.5' }, svg);
+    list.forEach((n, i) => {
+      const cx = x0 + (i + 0.5) * w;
+      const g = el('g', { class: 'nt' }, svg);
+      el('rect', { x: cx - w / 2 + 4, y: 36, width: w - 8, height: 82, rx: 10, class: 'hl' }, g);
+      el('text', { x: cx, y: 76, class: 'nm', style: 'font-size:34px' }, g, n.chord);
+      el('text', { x: cx, y: 97, class: 'nm', style: 'font-size:14px' }, g, n.he);
+      if (n.from) el('text', { x: cx, y: 113, class: 'nm', style: 'font-size:11px;font-weight:600;opacity:.7' }, g, `ממיתר ${n.from}`);
+      n.el = g;
+    });
+    return svg;
+  }
   const PC = { 'דו': 0, 'רה': 2, 'מי': 4, 'פה': 5, 'סול': 7, 'לה': 9, 'סי': 11 };
   const STEP = { 'דו': 0, 'רה': 1, 'מי': 2, 'פה': 3, 'סול': 4, 'לה': 5, 'סי': 6 };
   const songSel = $('songSel'), track = $('track'), songMsg = $('songMsg');
@@ -505,15 +543,18 @@
       outBus = ctx.createGain(); outBus.gain.value = 1.6;
       outBus.connect(comp); comp.connect(ctx.destination);
     }
-    // Guitar sounds an octave below the written note
-    const midi = 12 * (n.oct + 1) + n.pc - 12;
-    const src = ctx.createBufferSource();
-    src.buffer = pluckBuffer(440 * Math.pow(2, (midi - 69) / 12));
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(1, ctx.currentTime);
-    g.gain.setTargetAtTime(0, ctx.currentTime + dur * 0.95, 0.05);
-    src.connect(g); g.connect(outBus);
-    src.start(); src.stop(ctx.currentTime + dur + 0.4);
+    // Guitar sounds an octave below the written note; a chord is strummed low to high
+    const list = n.play || [12 * (n.oct + 1) + n.pc - 12];
+    list.forEach((midi, i) => {
+      const t0 = ctx.currentTime + i * 0.03;
+      const src = ctx.createBufferSource();
+      src.buffer = pluckBuffer(440 * Math.pow(2, (midi - 69) / 12));
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(n.play ? 0.6 : 1, t0);
+      g.gain.setTargetAtTime(0, ctx.currentTime + dur * 0.95, 0.05);
+      src.connect(g); g.connect(outBus);
+      src.start(t0); src.stop(ctx.currentTime + dur + 0.4);
+    });
   }
   function stopSong() {
     if (!songPlaying) return;
@@ -592,10 +633,10 @@
     notes = []; cards = [];
     track.innerHTML = '';
     song.phrases.forEach((ph, pi) => {
-      const list = ph.trim().split(/\s+/).map(parseNote).filter(Boolean);
+      const list = ph.trim().split(/\s+/).map(song.chords ? parseChord : parseNote).filter(Boolean);
       const card = document.createElement('div');
       card.className = 'card';
-      card.appendChild(drawPhrase(list, pi, song.phrases.length));
+      card.appendChild((song.chords ? drawChords : drawPhrase)(list, pi, song.phrases.length));
       track.appendChild(card); cards.push(card);
       list.forEach(n => {
         const idx = notes.length;
@@ -627,10 +668,79 @@
     } else {
       const n = notes[pos];
       songMsg.className = 'song-msg';
-      songMsg.textContent = `בית ${n.phrase + 1} · התו הבא: ${n.name}`;
-      setFace('idle', false, `עכשיו ${n.name}`);
+      songMsg.textContent = n.chord
+        ? `האקורד הבא: ${n.chord} (${n.he})${n.from ? ' · פורטים ממיתר ' + n.from : ''}`
+        : `בית ${n.phrase + 1} · התו הבא: ${n.name}`;
+      setFace('idle', false, `עכשיו ${n.chord || n.name}`);
     }
   }
+  // ---------- Chord detection: which notes are sounding (chroma) ----------
+  let chordAn, specBuf, binPc, binW, chordCand = null, chordCount = 0, lastChordWrong = null;
+  function setupChroma() {
+    chordAn = ctx.createAnalyser();
+    chordAn.fftSize = 16384;           // fine frequency steps, enough to tell neighbouring notes apart
+    chordAn.smoothingTimeConstant = 0.6;
+    lp.connect(chordAn);
+    specBuf = new Float32Array(chordAn.frequencyBinCount);
+    binPc = new Int8Array(specBuf.length).fill(-1); binW = new Float32Array(specBuf.length);
+    const hz = ctx.sampleRate / chordAn.fftSize;
+    for (let k = 1; k < specBuf.length; k++) {
+      const f = k * hz;
+      if (f < 75 || f > 1400) continue;
+      const m = 69 + 12 * Math.log2(f / 440), r = Math.round(m), dev = Math.abs(m - r) * 100;
+      if (dev < 40) { binPc[k] = ((r % 12) + 12) % 12; binW[k] = 1 - dev / 40; }
+    }
+  }
+  function chroma() {
+    chordAn.getFloatFrequencyData(specBuf);
+    const c = new Float32Array(12);
+    for (let k = 0; k < specBuf.length; k++) {
+      if (binPc[k] < 0) continue;
+      const mag = Math.pow(10, specBuf[k] / 20);
+      c[binPc[k]] += mag * mag * binW[k];
+    }
+    let sum = 0; for (let i = 0; i < 12; i++) sum += c[i];
+    if (sum > 0) for (let i = 0; i < 12; i++) c[i] /= sum;
+    return c;
+  }
+  const CHORD_FRAMES = { 1: 14, 2: 11, 3: 8, 4: 6, 5: 4 }; // how long a chord must sound (frames ≈ 1/60 s)
+  function chordFrame(rms) {
+    if (pos >= notes.length || rms < sens()[0]) { chordCand = null; chordCount = 0; return; }
+    const c = chroma();
+    // Score only the chords used in this song
+    const names = [...new Set(notes.map(n => n.chord))];
+    let best = null, bestS = -1, second = -1;
+    for (const nm of names) {
+      const sc = CHORDS[nm].pcs.reduce((a, p) => a + c[p], 0);
+      if (sc > bestS) { second = bestS; bestS = sc; best = nm; } else if (sc > second) second = sc;
+    }
+    if (bestS < 0.45 || bestS - second < 0.06) { chordCand = null; chordCount = 0; return; }
+    if (best === chordCand) chordCount++; else { chordCand = best; chordCount = 1; }
+    const want = notes[pos];
+    const need = CHORD_FRAMES[sensLevel] - (best === want.chord ? 1 : 0);
+    if (chordCount < need) return;
+    pNote.classList.remove('idle');
+    pNote.textContent = best;
+    pSub.textContent = CHORDS[best].he;
+    if (best === want.chord) {
+      lastChordWrong = null;
+      setPos(pos + 1);
+      chordCand = null; chordCount = 0;
+      if (pos >= notes.length) addPoints(SONG_POINTS, 'ניגנת שיר שלם!');
+      else setFace('ok', false, 'יפה! 🎸');
+    } else if (best !== (notes[pos - 1] && notes[pos - 1].chord) && best !== lastChordWrong) {
+      // a different chord (not the previous one still ringing)
+      lastChordWrong = best;
+      want.el.classList.remove('wrong'); void want.el.getBBox();
+      want.el.classList.add('wrong');
+      songMsg.className = 'song-msg';
+      songMsg.textContent = `ניגנת ${best} – צריך ${want.chord}`;
+      setFace('high', false, `${want.chord}, לא ${best}`);
+      clearTimeout(wrongTimer);
+      wrongTimer = setTimeout(() => want.el.classList.remove('wrong'), 900);
+    }
+  }
+
   function songNote(pc) {
     if (pos >= notes.length) return;
     const want = notes[pos];
@@ -733,6 +843,7 @@
       // Gentle low-pass to reduce high harmonics that confuse detection
       lp = ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = mode !== 'tune' ? 1600 : 1200;
+      setupChroma();
       analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
       src.connect(lp); lp.connect(analyser);
@@ -767,6 +878,12 @@
     if (rms > 0.01) lastSound = performance.now();
 
     const now = performance.now();
+    if (mode === 'song' && song && song.chords && chordAn) {
+      chordFrame(rms);
+      if (rms > sens()[0]) lastSeen = now;
+      else if (now - lastSeen > 900 && !pNote.classList.contains('idle')) { idlePlay(); lastChordWrong = null; }
+      requestAnimationFrame(loop); return;
+    }
     let result = null;
     const playing = mode !== 'tune';
     if (playing && onsetCheck(rms, now)) {
@@ -1034,7 +1151,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '20';
+  const APP_VERSION = '21';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

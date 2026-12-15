@@ -127,9 +127,9 @@
     border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; flex: 1; min-width: 0; }
   .song-head button { flex: none; white-space: nowrap; font: inherit; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--text);
     border-radius: 999px; padding: 4px 12px; }
-  .staves { position: relative; overflow: hidden; aspect-ratio: 360 / 272; direction: ltr; }
+  .staves { position: relative; overflow: hidden; aspect-ratio: 360 / 312; direction: ltr; }
   .track { transition: transform .55s cubic-bezier(.3,.8,.3,1); }
-  .card { aspect-ratio: 360 / 136; padding-bottom: 8px; transition: opacity .45s, transform .55s; transform-origin: top center; }
+  .card { aspect-ratio: 360 / 156; padding-bottom: 8px; transition: opacity .45s, transform .55s; transform-origin: top center; }
   .card.past { opacity: 0; }
   .card.next { opacity: .45; transform: scale(.94); }
   .sheet { width: 100%; height: 100%; background: #fbfaf6; border-radius: 14px; display: block; }
@@ -138,6 +138,16 @@
   .sheet .lbl { font-size: 13px; fill: #6b7280; font-weight: 700; direction: rtl; }
   .sheet g.nt { cursor: pointer; transform-box: fill-box; transform-origin: center; }
   .sheet g.nt .hd { fill: #1f2937; }
+  .sheet g.nt .hd.hollow { fill: #fbfaf6 !important; stroke: #1f2937; stroke-width: 1.8; }
+  .sheet g.nt.done .hd.hollow { stroke: #059669; }
+  .sheet g.nt.cur .hd.hollow { stroke: #2563eb; }
+  .sheet g.nt.cur.wrong .hd.hollow { stroke: #dc2626; }
+  .sheet .stem { stroke: #1f2937; stroke-width: 1.4; }
+  .sheet g.nt.done .stem { stroke: #059669; } .sheet g.nt.cur .stem { stroke: #2563eb; }
+  .sheet .beam { stroke: #1f2937; stroke-width: 4.5; }
+  .sheet .flag { fill: none; stroke: #1f2937; stroke-width: 2; }
+  .sheet .lyr { font-size: 10.5px; fill: #6b7280; text-anchor: middle; font-style: italic; }
+  .sheet .edit { cursor: pointer; fill: #2563eb; font-size: 12px; }
   .sheet g.nt .ld { stroke: #1f2937; stroke-width: 1.4; }
   .sheet g.nt .nm { font-size: 17px; font-weight: 800; fill: #1f2937; text-anchor: middle; }
   .sheet g.nt .hl { fill: none; }
@@ -470,8 +480,11 @@
   const SONGS = [
     // Full song structure: verse ×2, chorus ×2, verse ×2, chorus ×2 (both parts end with a repeat sign on the sheets)
     { name: 'Yellow Submarine – The Beatles', phrases: songParts({
-      'בית': ['מי פה סול', 'מי רה מי דו', 'מי מי רה דו לה-', 'לה- מי מי רה'],
-      'פזמון': ['סול סול סול סול לה', 'רה+ רה+ רה+ רה+ רה+', 'רה+ רה+ רה+ רה+ רה+', 'דו+ דו+ דו+ דו+ דו+'],
+      // The verse sheet has no rhythm marks: quarters, last note of a row long (half)
+      'בית': ['מי פה סול:h', 'מי רה מי דו:h', 'מי מי רה דו לה-:h', 'לה- מי מי רה:h'],
+      // Chorus as on the sheet: q q q e e | e e e e h
+      'פזמון': ['סול+ סול+ סול+ סול+:e לה+:e', 'רה+:e רה+:e רה+:e רה+:e רה+:h',
+               'רה+:e רה+:e רה+:e רה+:e רה+:h', 'דו+:e דו+:e דו+:e דו+:e דו+:h'],
     }, [['בית', 'בית 1'], ['בית', 'בית 1 (חזרה)'], ['פזמון', 'פזמון'], ['פזמון', 'פזמון (חזרה)'],
         ['בית', 'בית 2'], ['בית', 'בית 2 (חזרה)'], ['פזמון', 'פזמון'], ['פזמון', 'פזמון (חזרה)']]) },
     // Chord song: "G:4" = chord G, strum from string 4. Read left to right (the teacher's arrow marks the start);
@@ -499,7 +512,7 @@
     return c ? { chord: name, name, he: c.he, from: from || '', pcs: c.pcs, play: c.play } : null;
   }
   function drawChords(list, pi, total) {
-    const svg = el('svg', { viewBox: '0 0 360 128', class: 'sheet' });
+    const svg = el('svg', { viewBox: '0 -8 360 148', class: 'sheet' });
     el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, total > 1 ? `שורה ${pi + 1} מתוך ${total}` : '');
     const x0 = 12, span = 336, w = span / list.length;
     for (let i = 0; i <= list.length; i++) // bar lines
@@ -532,27 +545,42 @@
   let songPlaying = false, playTimer = 0, ignoreMicUntil = 0;
   const pluckCache = {};
   function pluckBuffer(freq) {
-    // Karplus–Strong plucked-string sound
+    // Karplus–Strong plucked string, tuned to sound like a nylon guitar string
     const key = freq.toFixed(2);
     if (pluckCache[key]) return pluckCache[key];
-    const sr = ctx.sampleRate, len = Math.floor(sr * 1.8), N = Math.max(2, Math.round(sr / freq));
+    const sr = ctx.sampleRate, len = Math.floor(sr * 2.5);
+    const N = Math.max(2, Math.round(sr / freq - 0.5)); // the averaging filter adds half a sample of delay
     const b = ctx.createBuffer(1, len, sr), out = b.getChannelData(0), d = new Float32Array(N);
-    for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1;
+    // Excitation: soft noise burst (finger, not pick), with the pluck point ~1/5 along the string
+    let lpz = 0;
+    for (let i = 0; i < N; i++) { lpz += 0.5 * ((Math.random() * 2 - 1) - lpz); d[i] = lpz; }
+    const P = Math.max(1, Math.round(N * 0.2)), ex = Float32Array.from(d);
+    for (let i = 0; i < N; i++) d[i] = ex[i] - 0.9 * ex[(i + N - P) % N];
+    // Lower strings ring longer and brighter, high ones die faster
+    const decay = Math.min(0.9985, 0.9965 + 0.0022 * Math.min(1, 200 / freq)), bright = 0.5;
     for (let i = 0, k = 0; i < len; i++) {
       const nx = (k + 1) % N, v = d[k];
       out[i] = v;
-      d[k] = 0.996 * 0.5 * (v + d[nx]);
+      d[k] = decay * ((1 - bright) * v + bright * d[nx]);
       k = nx;
     }
-    for (let i = len - 2000; i < len; i++) out[i] *= (len - i) / 2000; // fade out
+    let peak = 0; for (let i = 0; i < 4000 && i < len; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const norm = peak ? 0.8 / peak : 1;
+    for (let i = 0; i < len; i++) out[i] *= norm * (i > len - 4000 ? (len - i) / 4000 : 1);
+    b.rate = freq * (N + 0.5) / sr; // tiny speed correction → exactly the right pitch
     return (pluckCache[key] = b);
   }
   let outBus;
   function playNoteSound(n, dur) {
     if (!outBus) {
+      // Simple "guitar body": warm low resonances, soften the harsh top
       const comp = ctx.createDynamicsCompressor();
-      outBus = ctx.createGain(); outBus.gain.value = 1.6;
-      outBus.connect(comp); comp.connect(ctx.destination);
+      outBus = ctx.createGain(); outBus.gain.value = 1.4;
+      const body1 = ctx.createBiquadFilter(); body1.type = 'peaking'; body1.frequency.value = 105; body1.Q.value = 1.2; body1.gain.value = 6;
+      const body2 = ctx.createBiquadFilter(); body2.type = 'peaking'; body2.frequency.value = 220; body2.Q.value = 1.4; body2.gain.value = 4;
+      const air = ctx.createBiquadFilter(); air.type = 'peaking'; air.frequency.value = 2800; air.Q.value = 0.8; air.gain.value = 2;
+      const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 5000;
+      outBus.connect(body1); body1.connect(body2); body2.connect(air); air.connect(soft); soft.connect(comp); comp.connect(ctx.destination);
     }
     // Guitar sounds an octave below the written note; a chord is strummed low to high
     const list = n.play || [12 * (n.oct + 1) + n.pc - 12];
@@ -560,11 +588,12 @@
       const t0 = ctx.currentTime + i * 0.03;
       const src = ctx.createBufferSource();
       src.buffer = pluckBuffer(440 * Math.pow(2, (midi - 69) / 12));
+      src.playbackRate.value = src.buffer.rate || 1;
       const g = ctx.createGain();
       g.gain.setValueAtTime(n.play ? 0.6 : 1, t0);
-      g.gain.setTargetAtTime(0, ctx.currentTime + dur * 0.95, 0.05);
+      g.gain.setTargetAtTime(0, ctx.currentTime + dur * 0.98, 0.09);
       src.connect(g); g.connect(outBus);
-      src.start(t0); src.stop(ctx.currentTime + dur + 0.4);
+      src.start(t0); src.stop(ctx.currentTime + dur + 0.8);
     });
   }
   function stopSong() {
@@ -591,19 +620,21 @@
       setPos(i);
       setFace('ok', false, `${notes[i].name} 🎵`);
       pNote.classList.remove('idle'); pNote.textContent = notes[i].name;
-      playNoteSound(notes[i], beat);
-      const endOfPhrase = i + 1 < notes.length && notes[i + 1].phrase !== notes[i].phrase;
+      const len = beat * (notes[i].beats || 1); // same steady beat all through the song
+      playNoteSound(notes[i], len);
       i++;
-      playTimer = setTimeout(step, beat * 1000 * (endOfPhrase ? 2 : 1)); // short rest between phrases
+      playTimer = setTimeout(step, len * 1000);
     };
     step();
   });
 
   function parseNote(tok) {
-    const m = tok.match(/^(דו|רה|מי|פה|סול|לה|סי)(#?)([+-]*)$/);
+    // name, optional #, octave marks (+ higher, - lower), optional :duration (w whole, h half, q quarter, e eighth; "." = dotted)
+    const m = tok.match(/^(דו|רה|מי|פה|סול|לה|סי)(#?)([+-]*)(?::([whqe])(\.?))?$/);
     if (!m) return null;
     const oct = 4 + (m[3].match(/\+/g) || []).length - (m[3].match(/-/g) || []).length;
-    return { oct, name: m[1] + m[2], pc: (PC[m[1]] + (m[2] ? 1 : 0)) % 12, sharp: !!m[2],
+    const dur = m[4] || 'q', beats = { w: 4, h: 2, q: 1, e: 0.5 }[dur] * (m[5] ? 1.5 : 1);
+    return { oct, dur, dotted: !!m[5], beats, name: m[1] + m[2], pc: (PC[m[1]] + (m[2] ? 1 : 0)) % 12, sharp: !!m[2],
              step: STEP[m[1]] + (oct - 4) * 7 }; // step 0 = דו under the staff
   }
 
@@ -616,27 +647,73 @@
     if (parent) parent.appendChild(e);
     return e;
   }
-  function drawPhrase(list, pi, total, title) {
-    const svg = el('svg', { viewBox: '0 0 360 128', class: 'sheet' });
-    const yOf = step => 90 - 5 * step; // דו (step 0) sits on the ledger line at y=90; staff = 40..80
-    for (let y = 40; y <= 80; y += 10) el('line', { x1: 8, x2: 352, y1: y, y2: y, class: 'ln' }, svg);
-    el('text', { x: 10, y: 92, class: 'clef' }, svg, '𝄞');
-    el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, title || `בית ${pi + 1} מתוך ${total}`);
-    const x0 = 66, span = 280;
+  // Real notation: note heads by length (filled / hollow), stems, flags, beamed eighths, bar line, lyrics
+  function drawPhrase(list, pi, total, title, opts = {}) {
+    const svg = el('svg', { viewBox: '0 0 360 148', class: 'sheet' });
+    const yOf = step => 98 - 5 * step; // דו (step 0) on the ledger line y=98; staff lines 48..88
+    for (let y = 48; y <= 88; y += 10) el('line', { x1: 8, x2: 352, y1: y, y2: y, class: 'ln' }, svg);
+    el('text', { x: 10, y: 100, class: 'clef' }, svg, '𝄞');
+    el('text', { x: 350, y: 20, class: 'lbl', 'text-anchor': 'start' }, svg, title || `בית ${pi + 1} מתוך ${total}`);
+    if (opts.onEdit) {
+      const ed = el('text', { x: 12, y: 20, class: 'lbl edit', 'text-anchor': 'end' }, svg, '✏️ מילים');
+      ed.addEventListener('click', e => { e.stopPropagation(); opts.onEdit(); });
+    }
+    // bar line at the end of the row (double line at the end of the song)
+    el('line', { x1: 348, x2: 348, y1: 48, y2: 88, class: 'ln', style: 'stroke:#4b5563;stroke-width:1.5' }, svg);
+    if (opts.last) el('line', { x1: 352, x2: 352, y1: 48, y2: 88, class: 'ln', style: 'stroke:#4b5563;stroke-width:4' }, svg);
+    // horizontal room by length
+    const W = { e: 1, q: 1.3, h: 1.8, w: 2.4 };
+    const tot = list.reduce((a, n) => a + W[n.dur], 0);
+    const x0 = 62, span = 278;
+    let acc = 0;
+    list.forEach(n => { n.x = x0 + (acc + W[n.dur] / 2) / tot * span; acc += W[n.dur]; n.y = yOf(n.step); });
+    // groups of consecutive eighths get one beam (up to 4 notes)
+    const groups = [];
     list.forEach((n, i) => {
-      const x = x0 + (i + 0.5) * span / list.length, y = yOf(n.step);
+      if (n.dur === 'e' && i && list[i - 1].dur === 'e' && groups[groups.length - 1].length < 4) groups[groups.length - 1].push(n);
+      else groups.push([n]);
+    });
+    groups.forEach(gr => {
+      const avg = gr.reduce((a, n) => a + n.step, 0) / gr.length;
+      const up = avg < 6; // below the middle line → stem up
+      gr.forEach(n => { n.up = up; n.beamed = gr.length > 1; });
+      if (gr.length > 1) { // beam: straight, beyond the furthest note
+        const yb = up ? Math.min(...gr.map(n => n.y)) - 30 : Math.max(...gr.map(n => n.y)) + 30;
+        gr.forEach(n => { n.stemEnd = yb; });
+        const xs = gr.map(n => n.x + (up ? 6.5 : -6.5));
+        el('line', { x1: xs[0], x2: xs[xs.length - 1], y1: yb, y2: yb, class: 'beam' }, svg);
+      } else gr[0].stemEnd = gr[0].y + (up ? -30 : 30);
+    });
+    list.forEach(n => {
+      const { x, y } = n;
       const g = el('g', { class: 'nt' }, svg);
-      el('rect', { x: x - 20, y: 0, width: 40, height: 128, fill: 'transparent' }, g); // bigger tap target
+      el('rect', { x: x - 16, y: 24, width: 32, height: 124, fill: 'transparent' }, g); // bigger tap target
       el('circle', { cx: x, cy: y, r: 13, class: 'hl' }, g);
-      // ledger lines below / above the staff
-      for (let ly = 90; ly <= y; ly += 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
-      for (let ly = 30; ly >= y; ly -= 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
-      el('ellipse', { cx: x, cy: y, rx: 7.5, ry: 5.5, transform: `rotate(-20 ${x} ${y})`, class: 'hd' }, g);
-      if (n.sharp) el('text', { x: x - 20, y: y + 5, class: 'nm', style: 'font-size:15px' }, g, '♯');
-      el('text', { x, y: 121, class: 'nm' }, g, n.name);
+      for (let ly = 98; ly <= y; ly += 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
+      for (let ly = 38; ly >= y; ly -= 10) el('line', { x1: x - 11, x2: x + 11, y1: ly, y2: ly, class: 'ld' }, g);
+      const hollow = n.dur === 'h' || n.dur === 'w';
+      el('ellipse', { cx: x, cy: y, rx: 7, ry: 5, transform: `rotate(-20 ${x} ${y})`, class: hollow ? 'hd hollow' : 'hd' }, g);
+      if (n.dur !== 'w') {
+        const sx = x + (n.up ? 6.5 : -6.5);
+        el('line', { x1: sx, x2: sx, y1: y + (n.up ? -1 : 1), y2: n.stemEnd, class: 'stem' }, g);
+        if (n.dur === 'e' && !n.beamed)
+          el('path', { d: n.up ? `M${sx} ${n.stemEnd} q 9 7 6 18` : `M${sx} ${n.stemEnd} q 9 -7 6 -18`, class: 'flag' }, g);
+      }
+      if (n.dotted) el('circle', { cx: x + 11, cy: y - 2, r: 1.8, class: 'hd' }, g);
+      if (n.sharp) el('text', { x: x - 19, y: y + 5, class: 'nm', style: 'font-size:15px' }, g, '♯');
+      el('text', { x, y: 128, class: 'nm' }, g, n.name);
+      if (n.lyric) el('text', { x, y: 143, class: 'lyr' }, g, n.lyric);
       n.el = g;
     });
     return svg;
+  }
+
+  // ---------- Lyrics: typed in the app (✏️ on each row), kept on this device ----------
+  let lyrics;
+  try { lyrics = JSON.parse(localStorage.getItem('lyrics')) || {}; } catch (_) { lyrics = {}; }
+  const lyricKey = (title) => `${song.name}|${title}`;
+  function splitLyrics(text) { // "yel-low sub-ma-rine" → one syllable per note
+    return (text || '').trim().split(/\s+/).filter(Boolean).flatMap(w => w.replace(/-/g, '- ').split(' ').filter(Boolean));
   }
 
   function loadSong() {
@@ -656,7 +733,23 @@
       const list = ph.trim().split(/\s+/).map(song.chords ? parseChord : parseNote).filter(Boolean);
       const card = document.createElement('div');
       card.className = 'card';
-      card.appendChild((song.chords ? drawChords : drawPhrase)(list, pi, song.phrases.length, title));
+      if (!song.chords) {
+        const syl = splitLyrics(lyrics[lyricKey(title)]);
+        list.forEach((n, i) => { n.lyric = syl[i] || ''; });
+      }
+      card.appendChild(song.chords ? drawChords(list, pi, song.phrases.length)
+        : drawPhrase(list, pi, song.phrases.length, title, {
+          last: pi === parts.length - 1,
+          onEdit: () => {
+            const cur = lyrics[lyricKey(title)] || '';
+            const t = prompt(`מילים ל"${title}" (${list.length} תווים).
+מילה או הברה לכל תו, עם רווח ביניהן. אפשר לחלק מילה עם מקף: yel-low`, cur);
+            if (t === null) return;
+            lyrics[lyricKey(title)] = t.trim();
+            localStorage.setItem('lyrics', JSON.stringify(lyrics));
+            const keep = pos; loadSong(); setPos(keep);
+          },
+        }));
       track.appendChild(card); cards.push(card);
       list.forEach(n => {
         const idx = notes.length;
@@ -1195,7 +1288,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '28';
+  const APP_VERSION = '29';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

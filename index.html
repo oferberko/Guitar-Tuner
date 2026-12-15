@@ -162,6 +162,22 @@
   .tempo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 14px; }
   .tempo input { flex: 1; accent-color: var(--ok); }
   .tempo b { color: var(--text); min-width: 34px; text-align: center; direction: ltr; }
+  .subtabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .subtabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 700; background: var(--panel); color: var(--muted);
+    border: 1px solid var(--line); border-radius: 12px; padding: 7px 4px; white-space: nowrap; }
+  .subtabs button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  body:not(.sub-listen) .listen-only { display: none !important; }
+  .tempo .play-btn { font: inherit; font-size: 15px; font-weight: 700; background: var(--ok); color: #06281c; border: none;
+    border-radius: 999px; padding: 6px 14px; white-space: nowrap; flex: none; }
+  .tempo .play-btn.stop { background: #f87171; color: #2b0808; }
+  .sheetview { position: fixed; inset: 0; z-index: 45; background: #ece9e1; display: flex; flex-direction: column; }
+  .sv-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #1f2937;
+    padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; background: #fbfaf6; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .sv-head b { font-size: 18px; }
+  .sv-head button { font: inherit; font-weight: 700; border: none; border-radius: 999px; padding: 8px 14px; background: #1f2937; color: #fff; }
+  .sv-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 10px calc(env(safe-area-inset-bottom) + 20px);
+    display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; direction: ltr; }
+  .sv-body .sheet { flex: 1 1 340px; max-width: 560px; height: auto; aspect-ratio: 360 / 148; }
   .song-msg { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; margin-top: 8px; }
   .song-msg.good { color: var(--ok); font-weight: 700; font-size: 18px; }
   .play-view { text-align: center; }
@@ -230,6 +246,10 @@
   <p class="err hidden" id="err"></p>
 </div>
 
+<div class="sheetview hidden" id="sheetview">
+  <div class="sv-head"><b id="svTitle"></b><button id="svClose">✕ סגור</button></div>
+  <div class="sv-body" id="svBody"></div>
+</div>
 <div class="resume hidden" id="resume"><button id="resumeBtn">🎤<br>המיקרופון נעצר<br><small>לחצו כאן כדי להמשיך</small></button></div>
 <div class="update hidden" id="update">יש גרסה חדשה 🎉 <button id="updateBtn">עדכן</button></div>
 
@@ -286,10 +306,15 @@
   <div class="song-only">
     <div class="song-head">
       <select id="songSel"></select>
-      <button class="play-btn" id="playBtn">▶ השמע</button>
       <button id="restartBtn">מההתחלה</button>
     </div>
-    <div class="tempo">
+    <div class="subtabs" id="subtabs">
+      <button data-sub="learn">🎓 לימוד</button>
+      <button data-sub="listen">🔊 השמעה</button>
+      <button data-sub="view">📄 מסך מלא</button>
+    </div>
+    <div class="tempo listen-only">
+      <button class="play-btn" id="playBtn">▶ השמע</button>
       <span>קצב</span>
       <span>🐢</span><input type="range" id="tempo" min="40" max="160" step="5" value="80"><span>🐇</span>
       <b id="tempoVal">80</b>
@@ -536,6 +561,38 @@
   songSel.value = Math.min(+localStorage.getItem('song') || 0, SONGS.length - 1);
   songSel.addEventListener('change', () => { localStorage.setItem('song', songSel.value); loadSong(); });
   $('restartBtn').addEventListener('click', () => { stopSong(); setPos(0); });
+
+  // ---------- Song sub-modes: learn (advances only on correct notes) / listen (app plays) / full-screen view ----------
+  let songSub = localStorage.getItem('songSub') === 'listen' ? 'listen' : 'learn';
+  const subBtns = [...document.querySelectorAll('#subtabs button')];
+  function setSub(sub) {
+    if (sub === 'view') return openSheetView();
+    if (sub !== 'listen') stopSong();
+    songSub = sub;
+    localStorage.setItem('songSub', sub);
+    document.body.classList.toggle('sub-listen', sub === 'listen');
+    subBtns.forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
+    if (typeof setPos === 'function' && notes.length) setPos(sub === 'listen' ? 0 : pos);
+  }
+  subBtns.forEach(b => b.addEventListener('click', () => setSub(b.dataset.sub)));
+  function openSheetView() {
+    stopSong();
+    $('svTitle').textContent = song.name;
+    const body = $('svBody');
+    body.innerHTML = '';
+    cards.forEach(c => {
+      const svg = c.querySelector('svg').cloneNode(true);
+      svg.querySelectorAll('.cur, .done, .wrong').forEach(e => e.classList.remove('cur', 'done', 'wrong'));
+      svg.querySelectorAll('.edit').forEach(e => e.remove());
+      body.appendChild(svg);
+    });
+    $('sheetview').classList.remove('hidden');
+    try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {}
+  }
+  $('svClose').addEventListener('click', () => {
+    $('sheetview').classList.add('hidden');
+    try { document.fullscreenElement && document.exitFullscreen(); } catch (_) {}
+  });
 
   // ---------- Song playback: the app plays the notes at the chosen tempo ----------
   const tempoEl = $('tempo'), tempoVal = $('tempoVal'), playBtn = $('playBtn');
@@ -873,6 +930,7 @@
     }
   }
   loadSong();
+  setSub(songSub);
 
   // ---------- Pitch detection (YIN) ----------
   function yin(buf, sampleRate, minF = 60, maxF = 500, threshold = 0.12) {
@@ -1005,7 +1063,8 @@
   document.addEventListener('visibilitychange', checkAudioAlive);
 
   function loop() {
-    if (songPlaying || performance.now() < ignoreMicUntil) { requestAnimationFrame(loop); return; }
+    if (songPlaying || performance.now() < ignoreMicUntil || (mode === 'song' && songSub !== 'learn')
+        || !$('sheetview').classList.contains('hidden')) { requestAnimationFrame(loop); return; }
     analyser.getFloatTimeDomainData(buf);
     let rms = 0;
     for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
@@ -1205,13 +1264,13 @@
   }
   function showRules() {
     showModal('⭐ איך מרוויחים נקודות', `<p class="rules">
-      ⏱ כל דקה של נגינה במוד שיר = ${MIN_POINTS} נקודה<br>
+      ⏱ כל דקה של נגינה במוד לימוד = ${MIN_POINTS} נקודה<br>
       🎯 15 דקות ביום = ${GOAL_POINTS} נקודות בונוס<br>
       🎵 שיר שלם במוד שיר = ${SONG_POINTS} נקודות<br>
       🔥 כל יום שמגיעים ל-15 דקות מוסיף לרצף</p>
       <p><b style="color:#fbbf24">ב-${prizeTarget()} נקודות מקבלים פרס! 🎁</b><br>
       <small>אחרי כל פרס, הפרס הבא קצת יותר רחוק 😉</small></p>
-      <p style="font-size:13px">⏱ הזמן נספר רק כשמנגנים במוד "שיר".</p>
+      <p style="font-size:13px">⏱ הזמן נספר רק כשמנגנים במוד "שיר" ← "לימוד".</p>
       <p style="display:flex;gap:8px;justify-content:center">
         <button type="button" class="mini" data-act="backup">💾 קוד גיבוי</button>
         <button type="button" class="mini" data-act="restore">♻️ שחזור נקודות</button></p>`, 'יאללה! 🎸');
@@ -1270,7 +1329,7 @@
   setInterval(() => {
     if (!ctx || document.hidden || ctx.state !== 'running') return;
     // Practice time counts only while playing a song in song mode (not tuning, not while the app plays)
-    const active = mode === 'song' && !songPlaying && performance.now() - lastSound < 10000;
+    const active = mode === 'song' && songSub === 'learn' && !songPlaying && performance.now() - lastSound < 10000;
     if (active) {
       const d = today();
       const sec = (stats.days[d] || 0) + 1;
@@ -1288,7 +1347,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '29';
+  const APP_VERSION = '30';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

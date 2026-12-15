@@ -463,20 +463,17 @@
   // ---------- Song mode: follow the teacher's notes ----------
   // Song name format: 'Song – Artist'. To add a song: a name and its phrases (בתים). Notes: דו רה מי פה סול לה סי (+ # for sharp).
   // Octave: plain = middle (from דו under the staff), "-" = one lower (לה- is the low לה), "+" = one higher.
+  // Build a song from named parts and an order: [[part, label shown on screen], ...]
+  function songParts(parts, order) {
+    return order.flatMap(([part, label]) => parts[part].map(notes => ({ label, notes })));
+  }
   const SONGS = [
-    { name: 'Yellow Submarine – The Beatles', phrases: [
-      'מי פה סול',
-      'מי רה מי דו',
-      'מי מי רה דו לה-',
-      'לה- מי מי רה',
-      // Chorus (פזמון, part 2 on the teacher's sheet) – the sheet ends with a repeat sign, so it's played twice
-      ...['פזמון', 'פזמון (חזרה)'].flatMap(label => [
-        'סול סול סול סול לה',
-        'רה+ רה+ רה+ רה+ רה+',
-        'רה+ רה+ רה+ רה+ רה+',
-        'דו+ דו+ דו+ דו+ דו+',
-      ].map(notes => ({ label, notes }))),
-    ] },
+    // Full song structure: verse ×2, chorus ×2, verse ×2, chorus ×2 (both parts end with a repeat sign on the sheets)
+    { name: 'Yellow Submarine – The Beatles', phrases: songParts({
+      'בית': ['מי פה סול', 'מי רה מי דו', 'מי מי רה דו לה-', 'לה- מי מי רה'],
+      'פזמון': ['סול סול סול סול לה', 'רה+ רה+ רה+ רה+ רה+', 'רה+ רה+ רה+ רה+ רה+', 'דו+ דו+ דו+ דו+ דו+'],
+    }, [['בית', 'בית 1'], ['בית', 'בית 1 (חזרה)'], ['פזמון', 'פזמון'], ['פזמון', 'פזמון (חזרה)'],
+        ['בית', 'בית 2'], ['בית', 'בית 2 (חזרה)'], ['פזמון', 'פזמון'], ['פזמון', 'פזמון (חזרה)']]) },
     // Chord song: "G:4" = chord G, strum from string 4. Read left to right (the teacher's arrow marks the start);
     // played three times.
     { name: 'ואיך שלא – אריאל זילבר', chords: true, phrases: [
@@ -648,12 +645,13 @@
     track.innerHTML = '';
     // A phrase is a string (part of the verse, "בית") or { label, notes } for other sections like the chorus
     const parts = song.phrases.map(ph => typeof ph === 'string' ? { label: 'בית', notes: ph } : ph);
-    const labelCount = {}, labelSeen = {};
-    parts.forEach(ph => { labelCount[ph.label] = (labelCount[ph.label] || 0) + 1; });
+    // Number the rows inside each section (a run of phrases with the same label)
+    const runIdx = [], runLen = [];
+    parts.forEach((ph, i) => { runIdx[i] = i && parts[i - 1].label === ph.label ? runIdx[i - 1] + 1 : 1; });
+    for (let i = parts.length - 1; i >= 0; i--)
+      runLen[i] = i < parts.length - 1 && parts[i + 1].label === parts[i].label ? runLen[i + 1] : runIdx[i];
     parts.forEach((ph, pi) => {
-      labelSeen[ph.label] = (labelSeen[ph.label] || 0) + 1;
-      const title = ph.label === 'בית' ? `בית ${labelSeen[ph.label]} מתוך ${labelCount[ph.label]}`
-        : `${ph.label} · שורה ${labelSeen[ph.label]} מתוך ${labelCount[ph.label]}`;
+      const title = runLen[pi] === 1 ? ph.label : `${ph.label} · שורה ${runIdx[pi]} מתוך ${runLen[pi]}`;
       ph = ph.notes;
       const list = ph.trim().split(/\s+/).map(song.chords ? parseChord : parseNote).filter(Boolean);
       const card = document.createElement('div');
@@ -1197,7 +1195,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '27';
+  const APP_VERSION = '28';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

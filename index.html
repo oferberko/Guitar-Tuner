@@ -469,6 +469,13 @@
       'מי רה מי דו',
       'מי מי רה דו לה-',
       'לה- מי מי רה',
+      // Chorus (פזמון, part 2 on the teacher's sheet) – the sheet ends with a repeat sign, so it's played twice
+      ...['פזמון', 'פזמון (חזרה)'].flatMap(label => [
+        'סול סול סול סול לה',
+        'רה+ רה+ רה+ רה+ רה+',
+        'רה+ רה+ רה+ רה+ רה+',
+        'דו+ דו+ דו+ דו+ דו+',
+      ].map(notes => ({ label, notes }))),
     ] },
     // Chord song: "G:4" = chord G, strum from string 4. Read left to right (the teacher's arrow marks the start);
     // played three times.
@@ -612,12 +619,12 @@
     if (parent) parent.appendChild(e);
     return e;
   }
-  function drawPhrase(list, pi, total) {
+  function drawPhrase(list, pi, total, title) {
     const svg = el('svg', { viewBox: '0 0 360 128', class: 'sheet' });
     const yOf = step => 90 - 5 * step; // דו (step 0) sits on the ledger line at y=90; staff = 40..80
     for (let y = 40; y <= 80; y += 10) el('line', { x1: 8, x2: 352, y1: y, y2: y, class: 'ln' }, svg);
     el('text', { x: 10, y: 92, class: 'clef' }, svg, '𝄞');
-    el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, `בית ${pi + 1} מתוך ${total}`);
+    el('text', { x: 350, y: 22, class: 'lbl', 'text-anchor': 'start' }, svg, title || `בית ${pi + 1} מתוך ${total}`);
     const x0 = 66, span = 280;
     list.forEach((n, i) => {
       const x = x0 + (i + 0.5) * span / list.length, y = yOf(n.step);
@@ -639,15 +646,23 @@
     song = SONGS[+songSel.value];
     notes = []; cards = [];
     track.innerHTML = '';
-    song.phrases.forEach((ph, pi) => {
+    // A phrase is a string (part of the verse, "בית") or { label, notes } for other sections like the chorus
+    const parts = song.phrases.map(ph => typeof ph === 'string' ? { label: 'בית', notes: ph } : ph);
+    const labelCount = {}, labelSeen = {};
+    parts.forEach(ph => { labelCount[ph.label] = (labelCount[ph.label] || 0) + 1; });
+    parts.forEach((ph, pi) => {
+      labelSeen[ph.label] = (labelSeen[ph.label] || 0) + 1;
+      const title = ph.label === 'בית' ? `בית ${labelSeen[ph.label]} מתוך ${labelCount[ph.label]}`
+        : `${ph.label} · שורה ${labelSeen[ph.label]} מתוך ${labelCount[ph.label]}`;
+      ph = ph.notes;
       const list = ph.trim().split(/\s+/).map(song.chords ? parseChord : parseNote).filter(Boolean);
       const card = document.createElement('div');
       card.className = 'card';
-      card.appendChild((song.chords ? drawChords : drawPhrase)(list, pi, song.phrases.length));
+      card.appendChild((song.chords ? drawChords : drawPhrase)(list, pi, song.phrases.length, title));
       track.appendChild(card); cards.push(card);
       list.forEach(n => {
         const idx = notes.length;
-        n.phrase = pi;
+        n.phrase = pi; n.section = title;
         n.el.addEventListener('click', () => setPos(idx)); // tap a note to start from there
         notes.push(n);
       });
@@ -677,7 +692,7 @@
       songMsg.className = 'song-msg';
       songMsg.textContent = n.chord
         ? `האקורד הבא: ${n.chord} (${n.he})${n.from ? ' · פורטים ממיתר ' + n.from : ''}`
-        : `בית ${n.phrase + 1} · התו הבא: ${n.name}`;
+        : `${n.section} · התו הבא: ${n.name}`;
       setFace('idle', false, `עכשיו ${n.chord || n.name}`);
     }
   }
@@ -1182,7 +1197,7 @@
 
   // ---------- New version check ----------
   // When releasing: bump APP_VERSION here AND "v" in version.json to the same value.
-  const APP_VERSION = '26';
+  const APP_VERSION = '27';
   async function checkUpdate() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
